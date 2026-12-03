@@ -3513,3 +3513,27 @@ if (killer != null && prayingWhenKilled) {   // 仅祷告中被击杀
 告警为非致命，不影响产物。Loom 1.17.13 对 9.5/9.6 均兼容；wrapper 配置未改。
 
 **未实机验证（新增）**：93. 表演者连续两局录制，同 tick 同手的挥手都能进回放；94. 清洁工裹尸袋用后 2 秒再点尸体，客户端不再提前删尸体；95. 表演者录制中死亡立即收束成可播放录像；96. 风弹爆炸异常后下一次普通爆炸仍正常伤玩家/毁掉落物；97. 养菇人反复查询/注销后计数 map 不留空桶；98. 孢子菇种下后视觉居中。
+
+### 2026-12-03 23:40 · 测试端实机冒烟验证（启动成功）
+
+**部署**：`运行测试/mods/fengliang.jar` 先备份为 `fengliang.jar.bak_20261203_233331`（870,022 字节），
+再替换为 `build/libs/fengliang-1.0.0.jar`（870,808 字节，SHA-256 `6b3dfed3…`，225 条目、`testzip()` 无损坏）。
+
+**修测试端环境**：原 `运行测试/mods` 只有 13 个 jar，缺大量前置导致 Fabric 依赖解析失败。
+按错误报告从能运行的 PCL 实例复制补齐：
+- `F:\PCL\.minecraft\versions\StarRailExpress\mods` → `architectury-13.0.8-fabric`、`cloth-config-15.0.140-fabric`、
+  `modmenu-11.0.4`、`sre-lib-1.0.3`（提供 `sre_resource`）、`[拾光定影] exposure-fabric-1.21.1-1.9.18`、
+  `ForgeConfigAPIPort-v21.1.6-1.21.1-Fabric`、`ratatouille-1.4.3-1.21.1`
+- `F:\PCL\.minecraft\versions\星辰列车版本大更新（可游戏内自动同步服务端）\.fabric\processedMods` →
+  `datasync_minecraft-0.10.2`、`cardinal-components-base/entity/world/scoreboard-6.1.3`
+
+**启动方式**：按测试端 version json 自行拼 classpath（79 个库，含 json 里无 `downloads` 字段的 8 个按坐标解析），
+用 `java-runtime-epsilon` 的 Java 25，`-Xmx4g -XX:+UseZGC`，`--quickPlaySingleplayer 新的世界 (1)` 自动进存档。
+未使用 PCL 图形界面，也未使用真实微软 token（离线账号启动）。
+
+**结果**：`JAVA EXIT CODE: 0`。Fabric 加载 92 个 mod，`noellesroles 1.0.0`（本 mod）在列，
+`Loaded 24 role extension provider(s)`，成功进入存档「新的世界 (1)」并正常保存退出。
+日志 `运行测试/test-launch.log`。无本 mod 相关的 ERROR；日志里的 `replayvoicechat` VerifyError、
+上游 `starrailexpress`/`noellesroles` 的 mixin 覆盖冲突、缺失模型/标签报错均属既有问题，与本次 6 项修复无关。
+
+**仍未实机验证**：本次只做到「能启动、能进世界、无崩溃」的冒烟级验证，93–98 六项具体行为仍需手动进游戏逐项确认。
