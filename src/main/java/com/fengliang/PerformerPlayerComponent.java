@@ -1,6 +1,7 @@
 package com.fengliang;
 
 import io.wifi.starrailexpress.cca.SREAbilityPlayerComponent;
+import io.wifi.starrailexpress.game.GameUtils;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
@@ -330,6 +331,12 @@ public class PerformerPlayerComponent implements AutoSyncedComponent {
             return;
         }
         if (isRecording()) {
+            // 玩家死亡或切出生存模式时立即收束录制，避免继续抓到死亡/旁观姿态，
+            // 也避免此时按 G 因入口的存活检查而无法主动结束、只能干等超时。
+            if (!GameUtils.isPlayerAliveAndSurvival(serverPlayer)) {
+                finishRecording(true);
+                return;
+            }
             this.recordedTicks++;
             captureFrame();
             this.stageTicksRemaining--;
@@ -366,6 +373,10 @@ public class PerformerPlayerComponent implements AutoSyncedComponent {
         this.recordEndYaw = this.recordEndPitch = 0;
         this.lastRecordedUseTick = Integer.MIN_VALUE;
         this.lastRecordedUseHand = null;
+        // 挥手去重字段同样要随录制重置：recordedTicks 每局从 0 重数，
+        // 若残留上局的 tick，新录制同 tick 同手的挥手会被误判为重复而丢弃。
+        this.lastRecordedSwingTick = Integer.MIN_VALUE;
+        this.lastRecordedSwingHand = null;
         this.chargeStartTick = -1;
     }
 

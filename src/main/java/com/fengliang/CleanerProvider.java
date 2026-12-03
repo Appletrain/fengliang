@@ -28,6 +28,7 @@ import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundCooldownPacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -461,6 +462,10 @@ public final class CleanerProvider {
                 continue;
             }
             player.getCooldowns().addCooldown(TMMItems.BODY_BAG, BODY_BAG_USE_COOLDOWN_TICKS);
+            // 服务端 addCooldown 不会自动下发客户端；客户端预测拦截依赖这里的 1200 tick，
+            // 必须显式发包，否则 2 秒后客户端提前删尸体、服务端仍拒绝（双端不同步）。
+            player.connection.send(new ClientboundCooldownPacket(
+                    TMMItems.BODY_BAG, BODY_BAG_USE_COOLDOWN_TICKS));
             BODY_BAG_USE_TIMES.put(id, System.currentTimeMillis());
         }
     }

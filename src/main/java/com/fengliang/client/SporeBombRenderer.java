@@ -31,8 +31,10 @@ public class SporeBombRenderer extends EntityRenderer<SporeBombEntity> {
             MultiBufferSource buffer, int packedLight) {
         BlockState state = Blocks.BROWN_MUSHROOM.defaultBlockState();
         poseStack.pushPose();
-        poseStack.translate(-0.5F, 0.0F, -0.5F);
+        // PoseStack 右乘：先 scale 再 translate，方块 [0,1] 才会居中到原点。
+        // 原顺序 translate→scale 得到 T(-0.5)·S(0.8)，模型中心会偏 -0.1 格。
         poseStack.scale(0.8F, 0.8F, 0.8F);
+        poseStack.translate(-0.5F, 0.0F, -0.5F);
         Minecraft.getInstance().getBlockRenderer().renderSingleBlock(state, poseStack, buffer, packedLight,
                 OverlayTexture.NO_OVERLAY);
         poseStack.popPose();

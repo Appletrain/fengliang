@@ -3468,3 +3468,48 @@ if (killer != null && prayingWhenKilled) {   // 仅祷告中被击杀
 - 根目录 `fengliang.jar` 已替换为新包；`zipfile.testzip()` 无损坏，225 条目，`zh_cn` / `en_us` 齐全
 
 **未实机验证（新增）**：88. 胆小鬼开枪后换别人开枪，冷却仍按各自身份缩放（令牌消费即清不误伤）；89. 养菇人种 / 采 / 打掉时右下角 `x/3` 计数实时正确；90. 修女祷告对象中途退出后完成下一个任务，仍拿到正常任务金币；91. 四处 `@Redirect` 对应功能在当前上游版本下仍生效（require=0 只是失配时不崩）；92. King 第一阶段 3 秒内死亡，别人同等级、更长剩余的缓慢不被误清。
+
+---
+
+## 2026-12-03 22:45 · code-review-skill 审查后修复 6 项 bug（#4 属刻意设计不改）
+
+用户 2026-12-03「#4 效果如果是在录制的时候松手，在播放的时候击杀，这是刻意为之；其他的修复并更新源码」。
+用 code-review-skill 分组审查全量源码（150 个 Java 文件），确认 7 项，按用户口径修 6 项。
+**本次已建 git 基线（`bbaab6b`），改完只提交源码，未替换根目录 `fengliang.jar`。**
+
+**① 表演者挥手去重字段跨录制残留**（`PerformerPlayerComponent`）
+`clearTransient()` 原本重置了 use 去重字段，却漏了 `lastRecordedSwingTick/SwingHand`。`recordedTicks` 每局从 0 重数，
+上一局残留的 tick 会和新一局同 tick 同手的挥手相撞，命中 `recordSwing` 的提前 return → 回放丢掉该次挥手 / 球棒击杀。
+补两行重置，与 use 字段对齐。
+
+**② 清洁工裹尸袋 60 秒冷却未下发客户端**（`CleanerProvider`）
+`applyBodyBagCooldown()` 只 `addCooldown(1200)`，服务端改冷却不会自动同步；客户端预测拦截
+（`onUseEntity` 的 `isOnCooldown`）拿到的仍是上游 40 tick，2 秒后本地先删尸体、服务端仍拒绝 → 双端不同步。
+补发 `ClientboundCooldownPacket(BODY_BAG, 1200)`，与项目里静默猎手三处一致。扫帚 15 秒冷却无对应客户端预测拦截，未改。
+
+**③ 表演者录制中死亡不收束**（`PerformerPlayerComponent`）
+`tick()` 的录制分支原本无存活检查（入口 `PerformerProvider.handleAbility` 和回放推进都有）。
+玩家死亡后仍录满 30 秒、且按 G 因存活检查无法主动结束 → 录进死亡/旁观姿态。
+补 `GameUtils.isPlayerAliveAndSurvival` 判断，不存活立即 `finishRecording(true)`。
+
+**④ 风弹标记异常路径残留**（`WindChargeExplosionFlag` + `WindChargeExplosionStateMixin`）
+标记原本在 explode 的 HEAD 置位、RETURN 复位；explode 抛异常时 RETURN 不执行，标记永久残留，
+之后普通爆炸被误判成风弹而跳过伤害/掉落物保护。改为带时间戳（2 秒自动失效）+ 每次 explode 的 HEAD 先 `reset()`，
+双保险，不依赖异常时不会执行的 RETURN。
+
+**⑤ 种植计数空桶只增不减**（`MushroomPlantTracker`）
+`bucket()` 用 `computeIfAbsent`，只读的 `canPlant/count/sync` 也会造空桶，`unregister` 不删空桶。
+拆出只读 `existing()`（无写入副作用），注销后 set 空则移除整个键。
+
+**⑥ 孢子菇模型水平偏移 0.1 格**（`client/SporeBombRenderer`）
+`translate(-0.5)` 后接 `scale(0.8)`，PoseStack 右乘使实际为 `T(-0.5)·S(0.8)`，中心偏 -0.1。
+改为先 `scale` 后 `translate`，方块 `[0,1]` 正确居中到原点。
+
+**不修（用户判定为刻意设计）**：`PerformerActionExecutor.isKillAction()` 含 `RELEASE_USE_ITEM` —— 录制时松手、播放时击杀属预期。
+
+**编译验证**：因 wrapper 的 Gradle 9.6.1 分发包下载超时（缓存仅剩 1.3M 的 `.part`），
+改用本机已完整的 Gradle 9.5.0 缓存跑 `build --no-daemon` → `BUILD SUCCESSFUL`（2m5s），
+`build/libs/fengliang-1.0.0.jar` 870,808 字节。日志中 mercury 重映射第三方 sources 的 `javax.annotation.Nullable`
+告警为非致命，不影响产物。Loom 1.17.13 对 9.5/9.6 均兼容；wrapper 配置未改。
+
+**未实机验证（新增）**：93. 表演者连续两局录制，同 tick 同手的挥手都能进回放；94. 清洁工裹尸袋用后 2 秒再点尸体，客户端不再提前删尸体；95. 表演者录制中死亡立即收束成可播放录像；96. 风弹爆炸异常后下一次普通爆炸仍正常伤玩家/毁掉落物；97. 养菇人反复查询/注销后计数 map 不留空桶；98. 孢子菇种下后视觉居中。

@@ -59,9 +59,18 @@ public final class MushroomPlantTracker {
     private MushroomPlantTracker() {
     }
 
+    private static Map<UUID, Set<UUID>> map(Category category) {
+        return category == Category.SPORE ? SPORE_PLANTS : BOMB_PLANTS;
+    }
+
+    /** 只在写入路径创建的桶；读路径一律用 {@link #existing}，避免查询也造出空桶。 */
     private static Set<UUID> bucket(UUID planter, Category category) {
-        Map<UUID, Set<UUID>> map = category == Category.SPORE ? SPORE_PLANTS : BOMB_PLANTS;
-        return map.computeIfAbsent(planter, key -> ConcurrentHashMap.newKeySet());
+        return map(category).computeIfAbsent(planter, key -> ConcurrentHashMap.newKeySet());
+    }
+
+    /** 只读获取，不存在返回 null，不产生任何写入副作用。 */
+    private static Set<UUID> existing(UUID planter, Category category) {
+        return map(category).get(planter);
     }
 
     /** 还能不能再种一株：未达上限才放行，达到上限时调用方应提示且不消耗物品。 */
@@ -69,7 +78,8 @@ public final class MushroomPlantTracker {
         if (planter == null) {
             return false;
         }
-        return bucket(planter.getUUID(), category).size() < category.limit();
+        Set<UUID> plants = existing(planter.getUUID(), category);
+        return plants == null ? true : plants.size() < category.limit();
     }
 
     public static void register(Player planter, UUID plantId, Category category) {
@@ -83,14 +93,23 @@ public final class MushroomPlantTracker {
         if (planter == null || plantId == null) {
             return;
         }
-        bucket(planter, category).remove(plantId);
+        Map<UUID, Set<UUID>> map = map(category);
+        Set<UUID> plants = existing(planter, category);
+        if (plants == null || !plants.remove(plantId)) {
+            return;
+        }
+        // 名额已清空就移除整个桶，避免只增不减的空条目长期滞留。
+        if (plants.isEmpty()) {
+            map.remove(planter, plants);
+        }
     }
 
     public static int count(Player planter, Category category) {
         if (planter == null) {
             return 0;
         }
-        return bucket(planter.getUUID(), category).size();
+        Set<UUID> plants = existing(planter.getUUID(), category);
+        return plants == null ? 0 : plants.size();
     }
 
     /** 整局开始 / 结束各清一次，避免上一局的残留名额带到下一局。 */
@@ -104,8 +123,10 @@ public final class MushroomPlantTracker {
         if (player == null) {
             return;
         }
+        Set<UUID> spores = existing(player.getUUID(), Category.SPORE);
+        Set<UUID> bombs = existing(player.getUUID(), Category.BOMB);
         ServerPlayNetworking.send(player, new MushroomPlantCountS2CPayload(
-                bucket(player.getUUID(), Category.SPORE).size(),
-                bucket(player.getUUID(), Category.BOMB).size()));
+                spores == null ? 0 : spores.size(),
+                bombs == null ? 0 : bombs.size()));
     }
 }
