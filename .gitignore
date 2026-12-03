@@ -1,0 +1,28 @@
+# Gradle 生成物
+.gradle/
+build/
+out/
+
+# 开发/运行环境
+run/
+runs/
+
+# IDE
+.idea/
+*.iml
+*.ipr
+*.iws
+.classpath
+.project
+.settings/
+.vscode/
+
+# 系统文件
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 日志与临时文件
+*.log
+*.tmp
+*~

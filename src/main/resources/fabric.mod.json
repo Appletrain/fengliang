@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "id": "noellesroles",
+  "version": "${version}",
+  "name": "FengLiang Roles",
+  "description": "哈比列车角色扩展：修女、King，以及酗酒词条。",
+  "authors": [
+    "FengLiang"
+  ],
+  "license": "MIT",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "com.fengliang.FengLiangMod"
+    ],
+    "client": [
+      "com.fengliang.client.FengLiangClient"
+    ],
+    "habitrain:role_extensions": [
+      "com.fengliang.FengLiangProvider"
+    ],
+    "habitrain:role_client_extensions": [
+      "com.fengliang.client.NunClientProvider"
+    ],
+    "cardinal-components": [
+      "com.fengliang.FengLiangComponents"
+    ],
+    "voicechat": [
+      "com.fengliang.voice.FengLiangVoicePlugin"
+    ]
+  },
+  "custom": {
+    "cardinal-components": [
+      "noellesroles:performer",
+      "noellesroles:coward",
+      "noellesroles:sedative"
+    ]
+  },
+  "mixins": [
+    "fengliang.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.18.2",
+    "minecraft": "~1.21.1",
+    "java": ">=21",
+    "fabric-api": "*",
+    "habitrain_core": ">=2.0.25",
+    "starrailexpress": "~4.3.0"
+  }
+}

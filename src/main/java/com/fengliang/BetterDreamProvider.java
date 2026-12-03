@@ -1,0 +1,320 @@
+package com.fengliang;
+
+import com.habitrain.core.api.role.v2.RoleExtensionRegistrar;
+import com.habitrain.core.api.role.v2.RoleKey;
+import com.habitrain.core.api.role.v2.book.RoleBookContent;
+import com.habitrain.core.api.role.v2.book.RoleBookPage;
+import com.habitrain.core.api.role.v2.definition.RoleCompatibilityProfile;
+import com.habitrain.core.api.role.v2.definition.RoleDefinition;
+import com.habitrain.core.api.role.v2.definition.RoleEconomyProfile;
+import com.habitrain.core.api.role.v2.definition.RoleFactionProfile;
+import com.habitrain.core.api.role.v2.definition.RolePresentation;
+import com.habitrain.core.api.role.v2.definition.RoleSpawnProfile;
+import com.habitrain.core.api.role.v2.definition.RoleVisibilityProfile;
+import com.habitrain.core.api.role.v2.skill.RoleSkillSpec;
+import io.wifi.starrailexpress.api.NormalRole;
+import io.wifi.starrailexpress.api.RoleSkill;
+import io.wifi.starrailexpress.api.SRERole;
+import io.wifi.starrailexpress.api.SRERole.MoodType;
+import io.wifi.starrailexpress.cca.DynamicShopComponent;
+import io.wifi.starrailexpress.cca.SREGameWorldComponent;
+import io.wifi.starrailexpress.cca.SREPlayerPsychoComponent;
+import io.wifi.starrailexpress.cca.SREWorldBlackoutComponent;
+import io.wifi.starrailexpress.game.GameConstants;
+import io.wifi.starrailexpress.game.GameUtils;
+import io.wifi.starrailexpress.util.SREItemUtils;
+import io.wifi.starrailexpress.util.ShopEntry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import org.agmas.noellesroles.game.roles.killer.dream.DreamPlayerComponent;
+import org.agmas.noellesroles.init.ModItems;
+import org.agmas.noellesroles.role.ModRoles;
+import org.jetbrains.annotations.NotNull;
+
+import java.awt.Color;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * 更好的 Dream：完整复制 Dream 的角色机制，并增加钻石剑、重锤、风弹商店。
+ *
+ * <p>技能拆成两个：Y 键（核心已有的“切换技能”键）在【制酒】与【切换】之间循环选中，
+ * G 键（技能键）释放当前选中的技能。
+ * <ul>
+ * <li><b>制酒</b>：90 秒冷却，酿一瓶酒。</li>
+ * <li><b>切换</b>：无冷却，完全按原版左右手互换逻辑，任何物品（含空手）都能换到副手。</li>
+ * </ul>
+ */
+public final class BetterDreamProvider {
+
+    public static final String MOD_ID = NunProvider.MOD_ID;
+    public static final RoleKey KEY = RoleKey.of(MOD_ID, "better_dream");
+    public static final ResourceLocation ID =
+            ResourceLocation.fromNamespaceAndPath(MOD_ID, "better_dream");
+
+    private static final ResourceLocation BREW_SKILL_ID =
+            ResourceLocation.fromNamespaceAndPath(MOD_ID, "better_dream_brew");
+    private static final ResourceLocation SWAP_SKILL_ID =
+            ResourceLocation.fromNamespaceAndPath(MOD_ID, "better_dream_swap");
+    private static final int BREW_COOLDOWN_SECONDS = 90;
+    private static final int DREAM_BLACKOUT_RADIUS = 30;
+
+    private static SRERole betterDreamRole;
+
+    private BetterDreamProvider() {
+    }
+
+    public static void register(RoleExtensionRegistrar registrar) {
+        RoleSkill.Definition brew = RoleSkill.skill(
+                        BREW_SKILL_ID,
+                        "skill.fengliang.better_dream.brew",
+                        BetterDreamProvider::castBrew)
+                .cooldownSeconds(BREW_COOLDOWN_SECONDS)
+                .showOnHud(true)
+                .announceToSelf(false)
+                .build();
+
+        // 切换：原版左右手互换，任何物品都能换到副手，无冷却。
+        RoleSkill.Definition swap = RoleSkill.skill(
+                        SWAP_SKILL_ID,
+                        "skill.fengliang.better_dream.swap",
+                        BetterDreamProvider::castSwap)
+                .cooldownTicks(0)
+                .showOnHud(true)
+                .announceToSelf(false)
+                .build();
+
+        RoleDefinition definition = RoleDefinition.builder(KEY)
+                .presentation(RolePresentation.builder()
+                        .color(new Color(0, 168, 107).getRGB())
+                        .moodType(MoodType.FAKE)
+                        .nameKey("role.fengliang.better_dream")
+                        .descriptionKey("role.fengliang.better_dream.description")
+                        .simpleDescriptionKey("role.fengliang.better_dream.simple")
+                        .objectivesKey("role.fengliang.better_dream.objectives")
+                        .build())
+                .faction(RoleFactionProfile.builder().killer().build())
+                .spawn(RoleSpawnProfile.builder()
+                        .defaultMax(ModRoles.DREAM.defaultMaxCount)
+                        .enableChance(ModRoles.DREAM.defaultEnableChance)
+                        .needPlayerCount(ModRoles.DREAM.defaultEnableNeedPlayerCount)
+                        .maxPlayerCount(ModRoles.DREAM.defaultEnableMaxPlayerCount)
+                        .build())
+                .compatibility(RoleCompatibilityProfile.builder()
+                        .componentKey(DreamPlayerComponent.KEY)
+                        .canBeRandomed()
+                        .canSeeCoin()
+                        .occupiedRoleCount(ModRoles.DREAM.getOccupiedRoleCount())
+                        .build())
+                .visibility(RoleVisibilityProfile.builder()
+                        .canUseInstinct()
+                        .instinctNightVision()
+                        .canSeeTeammateKiller()
+                        .build())
+                .economy(RoleEconomyProfile.builder()
+                        .live(BetterDreamProvider::shopEntries)
+                        .build())
+                .skills(RoleSkillSpec.of(brew), RoleSkillSpec.of(swap))
+                .roleFactory(BetterDreamProvider::createRole)
+                .book(RoleBookContent.of(RoleBookPage.of(
+                        Component.translatable("book.fengliang.better_dream.title"),
+                        Component.translatable("book.fengliang.better_dream.body"))))
+                .maxSprintTime(Integer.MAX_VALUE)
+                .canSeeTime(false)
+                .build();
+
+        betterDreamRole = RoleRuntimeFix.track(registrar.add(definition));
+        if (betterDreamRole != null) {
+            betterDreamRole
+                    .setCanUseSpVanillaWeapon(true)
+                    .setCanBeRandomedByOtherRoles(false)
+                    .setCanSeeTeammateKillerRole(true)
+                    .setCanUseInstinctAndNightVision(true)
+                    .setCanSeeCoin(true)
+                    .setCanUseKiller(true);
+        }
+    }
+
+    /**
+     * 用 {@link NormalRole} 而不是 {@code EggRole}：彩蛋角色（EggRole）的
+     * {@code canBeRandomed()} 是 {@code InitModRolesMax.isEggEnabled && super.canBeRandomed()}，
+     * 一旦服务端关掉彩蛋开关就永远抽不到；构造里还会 {@code addFlag("bouns")} 归入彩蛋组。
+     * 用户 2026-12-01 要求「移出彩蛋角色范围，改为正常杀手池刷新」，所以这里换成普通角色基类，
+     * 刷新概率仍沿用 {@code ModRoles.DREAM} 的默认值（enableChance=-1 不设概率上限、max 1）。
+     */
+    private static SRERole createRole(RoleDefinition definition) {
+        return new NormalRole(ID, new Color(0, 168, 107).getRGB(),
+                false, true, MoodType.FAKE, Integer.MAX_VALUE, true) {
+            @Override
+            public boolean onPsychoGiveItem(Player player, SREPlayerPsychoComponent psychoComponent) {
+                // 巨幕面具走 Psycho 逻辑，但不把球棒/面具塞进手里。
+                return true;
+            }
+
+            @Override
+            public Item getPsychoItem() {
+                return ModItems.DREAM_MASK;
+            }
+
+            @Override
+            public Component getName() {
+                return Component.translatable("role.fengliang.better_dream");
+            }
+
+            @Override
+            public Component getDescription() {
+                return Component.translatable("role.fengliang.better_dream.description");
+            }
+
+            @Override
+            public Component getGoal() {
+                return Component.translatable("role.fengliang.better_dream.description");
+            }
+
+            @Override
+            public boolean hasSimpleDescription() {
+                return true;
+            }
+
+            @Override
+            public Component getSimpleDescription() {
+                return Component.translatable("role.fengliang.better_dream.simple");
+            }
+        };
+    }
+
+    public static boolean isBetterDream(Player player) {
+        if (player == null || betterDreamRole == null) {
+            return false;
+        }
+        SREGameWorldComponent game = SREGameWorldComponent.KEY.get(player.level());
+        return game != null && game.isRole(player, betterDreamRole);
+    }
+
+    private static boolean castBrew(RoleSkill.RoleSkillContext context) {
+        if (context.phase() != RoleSkill.Phase.PRESS) {
+            return false;
+        }
+        ServerPlayer player = context.player();
+        if (player.isSpectator() || !GameUtils.isPlayerAliveAndSurvival(player)) {
+            return false;
+        }
+        return brewWine(player);
+    }
+
+    private static boolean castSwap(RoleSkill.RoleSkillContext context) {
+        if (context.phase() != RoleSkill.Phase.PRESS) {
+            return false;
+        }
+        ServerPlayer player = context.player();
+        if (player.isSpectator() || !GameUtils.isPlayerAliveAndSurvival(player)) {
+            return false;
+        }
+        swapHands(player);
+        return true;
+    }
+
+    /**
+     * 原版左右手互换：主手与副手整组交换，不限制物品类型（空手也能换）。
+     */
+    private static void swapHands(ServerPlayer player) {
+        ItemStack main = player.getMainHandItem();
+        ItemStack offhand = player.getOffhandItem();
+        player.setItemInHand(InteractionHand.MAIN_HAND, offhand);
+        player.setItemInHand(InteractionHand.OFF_HAND, main);
+        player.stopUsingItem();
+        player.containerMenu.broadcastChanges();
+    }
+
+    private static boolean brewWine(ServerPlayer player) {
+        if (SREItemUtils.hasItem(player, ModItems.DREAM_WINE)) {
+            player.displayClientMessage(Component
+                    .translatable("message.noellesroles.dream.brew_already_has")
+                    .withStyle(net.minecraft.ChatFormatting.RED), true);
+            return false;
+        }
+        if (!SREItemUtils.insertStackInFreeSlot(player, ModItems.DREAM_WINE.getDefaultInstance())) {
+            player.displayClientMessage(Component
+                    .translatable("message.noellesroles.dream.brew_no_space")
+                    .withStyle(net.minecraft.ChatFormatting.RED), true);
+            return false;
+        }
+        player.level().playSound(null, player.blockPosition(),
+                SoundEvents.BREWING_STAND_BREW, SoundSource.PLAYERS, 1.0F, 1.0F);
+        player.displayClientMessage(Component
+                .translatable("message.noellesroles.dream.brew_done")
+                .withStyle(net.minecraft.ChatFormatting.GREEN), true);
+        return true;
+    }
+
+    public static List<ShopEntry> shopEntries() {
+        List<ShopEntry> entries = new ArrayList<>();
+        entries.add(discounted(new ItemStack(ModItems.DREAM_AXE), 135,
+                ModItems.DREAM_AXE, ShopEntry.Type.WEAPON));
+        entries.add(new ShopEntry(new ItemStack(ModItems.DREAM_MASK), 350, ShopEntry.Type.WEAPON) {
+            @Override
+            public boolean onBuy(@NotNull Player player) {
+                return player instanceof ServerPlayer sp
+                        && DreamPlayerComponent.activateMaskBerserk(sp);
+            }
+        });
+        entries.add(new ShopEntry(new ItemStack(ModItems.DREAM_PICKAXE), 90, ShopEntry.Type.TOOL));
+        entries.add(new ShopEntry(new ItemStack(ModItems.DREAM_BOAT), 100, ShopEntry.Type.TOOL));
+        entries.add(blackoutEntry());
+        entries.add(discounted(new ItemStack(ModItems.DREAM_DIAMOND_SWORD), 150,
+                ModItems.DREAM_DIAMOND_SWORD, ShopEntry.Type.WEAPON));
+        entries.add(discounted(new ItemStack(ModItems.DREAM_MACE), 180,
+                ModItems.DREAM_MACE, ShopEntry.Type.WEAPON));
+        entries.add(new ShopEntry(new ItemStack(Items.WIND_CHARGE), 20, ShopEntry.Type.TOOL));
+        return entries;
+    }
+
+    private static ShopEntry discounted(ItemStack display, int price, Item item, ShopEntry.Type type) {
+        return new ShopEntry(display, price, type) {
+            @Override
+            public boolean onBuy(@NotNull Player player) {
+                if (!SREItemUtils.insertStackInFreeSlot(player, this.stack().copy())) {
+                    return false;
+                }
+                DynamicShopComponent shop = DynamicShopComponent.KEY.get(player);
+                ResourceLocation itemId = BuiltInRegistries.ITEM.getKey(item);
+                if (shop.getPurchaseCount(itemId) == 0) {
+                    shop.setPercentDiscount(itemId, 50);
+                }
+                shop.recordPurchase(itemId);
+                return true;
+            }
+        };
+    }
+
+    private static ShopEntry blackoutEntry() {
+        return new ShopEntry(new ItemStack(ModItems.DREAM_BLACKOUT), 150, ShopEntry.Type.TOOL) {
+            @Override
+            public boolean onBuy(@NotNull Player player) {
+                if (player.getCooldowns().isOnCooldown(ModItems.DREAM_BLACKOUT)) {
+                    return false;
+                }
+                SREWorldBlackoutComponent blackout =
+                        SREWorldBlackoutComponent.KEY.get(player.level());
+                if (blackout.isBlackoutActive()) {
+                    return false;
+                }
+                blackout.triggerBlackout(player.blockPosition(),
+                        DREAM_BLACKOUT_RADIUS, true,
+                        SREWorldBlackoutComponent.getMaxDuration(player.level()));
+                player.getCooldowns().addCooldown(ModItems.DREAM_BLACKOUT,
+                        Math.max(60 * 20, GameConstants.getBlackoutCooldownGlobal()));
+                return true;
+            }
+        };
+    }
+}

@@ -1,0 +1,10 @@
+{
+  "yuai": {
+    "sounds": [
+      {
+        "name": "fengliang:yuai",
+        "stream": true
+      }
+    ]
+  }
+}
