@@ -7,7 +7,7 @@ import net.minecraft.client.Camera;
 import net.minecraft.client.renderer.GameRenderer;
 import org.spongepowered.asm.mixin.Mixin;
 
-/** 胆小鬼危险脉冲时给 FOV 叠一层双峰缩放，保留上游原本的 FOV 计算。 */
+/** 胆小鬼危险脉冲时仅对场景相机 FOV（{@code useFovSetting == true}）叠一层无副作用双峰缩放。 */
 @Mixin(GameRenderer.class)
 public abstract class CowardFovMixin {
 
@@ -15,6 +15,9 @@ public abstract class CowardFovMixin {
     private double fengliang$cowardFovPulse(Camera camera, float partialTick, boolean useFovSetting,
             Operation<Double> original) {
         double base = original.call(camera, partialTick, useFovSetting);
+        if (!useFovSetting) {
+            return base;
+        }
         return base * CowardClientEffects.getFovPulseMultiplier(partialTick);
     }
 }

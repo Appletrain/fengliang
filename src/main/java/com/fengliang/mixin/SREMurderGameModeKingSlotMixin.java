@@ -5,8 +5,12 @@ import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.api.TMMRoles;
 import io.wifi.starrailexpress.game.modes.SREMurderGameMode;
 import io.wifi.starrailexpress.game.utils.RoleInstance;
+import org.agmas.harpymodloader.Harpymodloader;
 import org.agmas.harpymodloader.modded_murder.RoleAssignmentPool;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
@@ -14,23 +18,18 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import java.util.List;
 
 /**
- * 保证 King「不占用警长位置」。
- *
- * <p>上游 {@code SREMurderGameMode.getAllRoles} 本身支持零占位：它统计各池抽到的
- * {@code getOccupiedRoleCount() <= 0} 的角色数，再从<b>同一个池</b>补抽同等数量。
- * 但警长池的谓词（{@code lambda$getAllRoles$7}）是
- * {@code !VANNILA_ROLES.contains(role) && isVigilanteTeam() && ...}，
- * 原版警长被排除在池外，所以警长池里只有本附属包的 King 与静默猎手两张牌。
- * 一旦静默猎手本局没掷中或被基础配额抽走，补抽就无牌可抽 →
- * 警长总数退化成「杀手数」，King 看起来就占掉了一个警长位。
- *
- * <p>这里在 {@code getAllRoles} 返回处做确定性兜底：结果里出现 King 且
- * 「警长数 &lt; 杀手数 + 1」时，把等量的平民名额换成原版警长
- * （{@link TMMRoles#VIGILANTE}）。总数不变（上游是按剩余人数补平民的），
- * 因此不会影响玩家与角色的配对数量。
+ * 保证 King「不占用警长位置」：
+ * <ul>
+ *   <li>仅在 {@code allowCompanion == true} 的顶层分配执行，避免递归重试重复改写；</li>
+ *   <li>计入 {@code FORCED_MODDED_ROLE_FLIP} 中的强制角色数量；</li>
+ *   <li>两轮替换：优先替换原版普通平民 {@link TMMRoles#CIVILIAN}，不足时再回退至其他无特殊阵营的平民。</li>
+ * </ul>
  */
 @Mixin(SREMurderGameMode.class)
 public abstract class SREMurderGameModeKingSlotMixin {
+
+    @Unique
+    private static final Logger FENGLIANG_LOGGER = LoggerFactory.getLogger("fengliang-kingslot");
 
     @Inject(
             method = "getAllRoles(IIIIILorg/agmas/harpymodloader/modded_murder/RoleAssignmentPool;"
@@ -51,19 +50,17 @@ public abstract class SREMurderGameModeKingSlotMixin {
             boolean allowCompanion,
             int retryLimit,
             CallbackInfoReturnable<List<RoleInstance>> cir) {
+        if (!allowCompanion) {
+            return;
+        }
         try {
             fengliang$topUpVigilante(cir.getReturnValue());
-        } catch (Throwable ignored) {
-            // 上游结构调整时保持原分配结果，绝不阻断开局。
+        } catch (RuntimeException e) {
+            FENGLIANG_LOGGER.warn("Failed to adjust King vigilante slot", e);
         }
     }
 
-    /**
-     * 有 King 时把警长总数补到「杀手数 + 1」。
-     *
-     * <p>King 自己也算一个警长（{@code isVigilanteTeam()} 为 true），
-     * 所以正常情况下只需要保证 vigilantes == killers + 1。
-     */
+    @Unique
     private static void fengliang$topUpVigilante(List<RoleInstance> roles) {
         if (roles == null || roles.isEmpty()) {
             return;
@@ -72,6 +69,21 @@ public abstract class SREMurderGameModeKingSlotMixin {
         boolean hasKing = false;
         int killers = 0;
         int vigilantes = 0;
+
+        for (SRERole forced : Harpymodloader.FORCED_MODDED_ROLE_FLIP.values()) {
+            if (forced == null) {
+                continue;
+            }
+            if (KingProvider.KING_ID.equals(forced.identifier())) {
+                hasKing = true;
+                vigilantes++;
+            } else if (forced.isKiller()) {
+                killers++;
+            } else if (forced.isVigilanteTeam()) {
+                vigilantes++;
+            }
+        }
+
         for (RoleInstance instance : roles) {
             SRERole role = instance.role();
             if (role == null) {
@@ -81,11 +93,6 @@ public abstract class SREMurderGameModeKingSlotMixin {
                 hasKing = true;
                 vigilantes++;
             } else if (role.isKiller()) {
-                // 用户 2026-12-02 21:10 选定：按「杀手阵营」数，而不是 canUseKiller。
-                // isKiller() = !isInnocent && !isNeutrals && !isNeutralForKiller && canUseKiller，
-                // 正好等于杀手池的谓词（lambda$getAllRoles$6 另加原版/异模式过滤），
-                // 因此「补警依据」与「实际抽进杀手池的人数」永远一致。
-                // 若用 canUseKiller()，任何「中立但能拿刀」的角色都会被算成杀手而多补一个警长。
                 killers++;
             } else if (role.isVigilanteTeam()) {
                 vigilantes++;
@@ -100,7 +107,17 @@ public abstract class SREMurderGameModeKingSlotMixin {
             return;
         }
 
-        // 从尾部找平民换掉，尽量不影响前面的槽位顺序。
+        // 第一轮：优先替换普通原版平民，保留已抽到的模组特殊平民角色。
+        for (int i = roles.size() - 1; i >= 0 && need > 0; i--) {
+            RoleInstance instance = roles.get(i);
+            SRERole role = instance.role();
+            if (role != null && TMMRoles.CIVILIAN.identifier().equals(role.identifier())) {
+                roles.set(i, new RoleInstance(instance.uuid(), TMMRoles.VIGILANTE));
+                need--;
+            }
+        }
+
+        // 第二轮兜底：若普通平民不够，再从尾部替换其余纯平民角色。
         for (int i = roles.size() - 1; i >= 0 && need > 0; i--) {
             RoleInstance instance = roles.get(i);
             SRERole role = instance.role();

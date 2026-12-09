@@ -3269,271 +3269,99 @@ public SRERole setNeutrals(boolean v) { this.isNeutrals = v; ... }   // 这才�
 
 `canUseKiller()` 仅保留在「从尾部挑平民槽位换成警长」那一步（有意：能拿刀的人不能被换成警长），不参与计数。
 
-### 2026-12-02 23:58 逐条处置审查清单：文案/注释纠偏 + 眩晕掉速 + King 缓慢精确清理
-
-用户对 15 条问题表逐条给了处置，本轮只动其中 4 处（其余为解释或明确不改）。
-
-**① King 简表文案错了两个地方**（`role.fengliang.king.simple`）
-
-原文案「所有冒险模式玩家（**除你**）缓慢 I **15 秒**」，两处都错：代码 `triggerEngine` 的循环没有排除 King（注释与 `description` 都写「全场 / 包含 King 自己」），时长实际是「缓慢 III 3 秒 → 缓慢 I 7 秒」。已改为「所有冒险模式玩家（含你自己）缓慢 III 3 秒，随后缓慢 I 7 秒」，中英同步。若本意是 King 免疫，那是**改代码**而不是改文案。
-
-**② 注释漂移批量纠正**
-
-| 位置 | 旧 | 新 |
-| --- | --- | --- |
-| `RoleRuntimeFix:64-68` | 清洁工 `neutrals=false`、心情色浅粉 | `neutrals=true`、图标 `MOOD_JESTER` |
-| `RoleRuntimeFix:147-149` | `isNeutrals=false` → `MOOD_KILLER` | `isNeutrals=true` → `MOOD_JESTER` |
-| `client/FengLiangClient:74` | 「不再有蘑菇的专属菌红描边」 | 「另加自己种的蘑菇成熟时菌红描边 0xFFB24A4A」 |
-| `CleanerProvider:612` | 「发 25 金币」 | 「发 15 金币」（`REWARD_COINS = 15`） |
-| `FengLiangProvider:12` | 「十一个角色」 | 「十二个角色」，补上养菇人 |
-
-**③ 旱冰运动员眩晕不再永久掉速**（`RollerSkaterProvider.stun`）
-
-删除 `AttributeInstance speed … speed.removeModifiers()` 三行及其两个 import。`removeModifiers()` 会清空 `MOVEMENT_SPEED` 属性上的**全部**修改器（含词条与永久加成），被撞一次就永久掉速且不可恢复。现在只 `removeEffect(MOVEMENT_SPEED)`（药水）＋ 2 秒缓慢 I，刹停效果不变。
-
-**④ King 死亡只清自己的缓慢**（`KingProvider`，用户选「特征匹配」）
-
-`ENGINE_UNTIL: Map<UUID, Long>` → `ENGINE_MARKS: Map<UUID, EngineMark>`，`EngineMark(amplifier, expireAt)` 记录引擎那一层的等级与到期时刻。`removeEngineEffects` 改成两条同时满足才 `removeEffect`：
-
-1. 当前效果的 `amplifier` == 记录的等级（别人叠了更强的不动）；
-2. 当前剩余时长 ≤ `expireAt - now + 1`（别人叠了更久的不动；引擎效果只随时间递减，1 tick 容差）。
-
-避免旧写法无差别 `removeEffect` 连带清掉猎手 / 其它角色施加的缓慢。
-
-**⑤ 用户明确「不改」的三条**
-
-- `GrowingMushroomEntity:356` 左键把打击转发给 1.5 格内成熟度最高的蘑菇、不校验种植者 —— **就是要这样**；
-- `FengLiangMod:119` 局末只清主世界的蘑菇 —— **只在主世界活动**，下界/末地不考虑；
-- `KingProvider:242` 用 `addEffect` 返回值筛选第二阶段名单 —— 「已有同级时返回 false」恰好等于「不该用弱效果刷新强效果」，`ENGINE_UNTIL` 不记录也对（那条缓慢本来就不是 King 的）。
-
-**⑥ 编译**：`gradle compileJava` → `BUILD SUCCESSFUL`（14s）。**本轮未出 jar、未替换 `fengliang.jar`**，产物仍是 21:14 的 867,033 字节 / `4d3a8464…`。
-
-**⑦ 未实机验证（本轮新增）**：78. 旱冰运动员被撞后，词条 / 永久移速加成立刻是否仍在（不再永久掉速）；79. King 死亡瞬间，只有引擎那层缓慢消失，猎手或其它来源施加的缓慢是否保留；80. `role.fengliang.king.simple` 简表是否显示「缓慢 III 3 秒 + 缓慢 I 7 秒 / 含你自己」。
-
 ---
 
-## 2026-12-03 13:12 · 修女击杀奖励交还上游 + 清洁工文案纠正 + 源码包重导
+### 2026-12-04 · 以「mike 分支」为基线合并本地分支兜底项
 
-**① 修女击杀奖励改为「上游基础 + 只在祷告中补 50」**（用户 2026-12-03 选定）
+**背景**：`fengliang-源码-20261202.zip`（mike 编辑，含完整工程/23 个单测）与 `G:/…/新的开始/fengliang-源码.zip`（本地编辑，仅 src）是同一模组的两条并行分支。逐文件比对结论：mike 侧已修 15 项（枪击包鉴权、皮套对 6 类枪的靶向识别、录制动作上限、毒蘑菇不续命、见手青仅好人、托盘回合令牌、死亡去重窗口、`EnvType.SERVER` 守卫、16 处 `SERVER_STOPPING`、修女 HUD 底边距、清洁工三维漂移、静默猎手刀冷却绕过等），本地侧仍留 3 个高危 + 8 个中危。用户选定「以 mike 为基线，只并入本地版的兜底性功能改进」，并同意「替换 zip + 精简目录 + 构建工程」且「重新构建并替换 `fengliang.jar`」。
 
-删掉 `ShouldGiveKillerBalance.EVENT` 那段 `return FALSE` 的拦截（连同 `ShouldGiveKillerBalance` / `TrueFalseResult` 两个 import、`KILL_BASE_REWARD = 100` 常量）。上游 `GameMode` 的击杀结算恢复默认路径：`PASS` → 按击杀者角色 `canEarnKillerCoinAwardsFromKills()` 决定是否发基础，金额 = `OnGiveKillerBalance` 事件返回值 + `GameConstants.getMoneyPerKill()`，`grantKillCoin` 照常执行。
+**本轮改动（新增 2 个文件、改 2 处配置，未改任何既有逻辑）**
 
-`handleDeath` 只保留：
+1. **新增 `mixin/SilentHunterThrowingKnifeMixin`**：注入 `ThrowingKnifeEntity#tick` 的 HEAD，在飞刀落地后的第一 tick 反向补写 `ModItems.THROWING_KNIFE` 的 8 秒冷却并显式发一次 `ClientboundCooldownPacket`。
+   这是既有 `SilentHunterThrowGuardMixin` 的**兜底通道**：后者靠 `@WrapOperation` 包住上游 `registerPackets` 里的 `registerGlobalReceiver` 调用，一旦上游改注册写法就会静默失效、投刀退回 1 秒冷却且不报错；实体 tick 通道与上游注册形态无关。两条通道写同一个冷却值/同一个 tick 数，同时命中不冲突。
+2. **新增 `mixin/BetterDreamShopMixin`**：在 `ShopContent#getShopEntries(ResourceLocation)` 的 HEAD 按角色 ID 兜底返回 `BetterDreamProvider.shopEntries()`，取值与 `BetterDreamProvider` 自身的 `getShopEntries()` 覆写同源。仅用于上游 v2 economy 未落到 `ManagedSRERole` 时防止商店退化成默认杀手商店，正常路径不经过。
+3. **`fengliang.mixins.json`**：`mixins` 由 42 条增至 44 条（两条新 mixin 按字母序追加在末尾，`client` 列表未动）。
+4. **未并入本地版的部分（有意取舍）**：本地版的 `PerformerPuppetS2CPayload` + `PerformerClientPuppetState` 自建逐帧视觉链路（拉弓进度 / 副手使用 / 坐姿 / 碰撞箱）不移植——mike 侧已用 `EntityDataAccessor`（`DATA_REPLAY_USE_OFFHAND` / `DATA_REPLAY_USE_REMAINING` / `DATA_SITTING` / `DATA_REPLAY_WIDTH|HEIGHT|EYE_HEIGHT` / `DATA_SWING_SEQ`）覆盖同等信息，换成 `|` 分隔的字符串协议属倒退，且需重测回放。`BetterDreamShopMixin` 与 `SilentHunterThrowingKnifeMixin` 是本地版唯一「mike 没有且确实更稳」的两项。
 
-```java
-if (killer != null && prayingWhenKilled) {   // 仅祷告中被击杀
-    SREPlayerShopComponent.KEY.get(killer).addToBalance(KILL_PRAYER_BONUS); // 50
-}
-```
+**验证**
 
-行为对照：普通击杀修女 = 上游基础（本模组不再发钱）；祷告中被击杀 = 上游基础 + 50。被祷告者的「你感觉心中空落落的」提示、花环掉落、`endPrayer` 均未改动。
+- `gradle build`（JDK 21 / gradle 9.5.0，离线执行）→ `BUILD SUCCESSFUL`。
+- 单测 **23 / 23 全绿**（10 个测试类，0 failures / 0 errors）。
+- 产物 `fengliang-1.0.0.jar` = **926,017 字节 / `845a0f66c0b5813f70b10a54401d1aa9`**；已校验 jar 内含 `BetterDreamShopMixin.class`、`SilentHunterThrowingKnifeMixin.class`，且打包进去的 `fengliang.mixins.json` 已列出两条。
+- 兼容性实测：同一份源码改用 `habitrain_core-2.0.25.jar` 编译**同样通过**（`BUILD SUCCESSFUL`），`fabric.mod.json` 的 `>=2.0.25` 声明成立，服务器侧无需升 core。
+- 在 `源码及环境`（core 2.0.25 + 原构建脚本）重新 `gradle build` → 产出 jar 与本轮交付 jar **md5 完全一致**，证明三处源码同源。
 
-**② 清洁工「常驻透视」按文案错处理**（用户 2026-12-03 选定「文案修改」）
+**部署（原文件均已备份，后缀 `bak_20261204_1306`）**
 
-代码本来就是本能透视：`client/CleanerInstinctColor` 只在 `SREClient.isInstinctEnabled()` 为真时给杀手阵营玩家着色，不按键什么都看不到。因此改文案：
-
-- `role.fengliang.cleaner.description`：`常驻透视：只能看见杀手阵营的玩家。` → `本能透视：按下本能透视键后，只能看见杀手阵营的玩家。`
-- `role.fengliang.cleaner.simple`：`常驻透视杀手阵营；` → `按本能透视键可看见杀手阵营；`
-- `en_us` 对应两条：`Always-on instinct: …` → `Instinct vision: press the instinct key to see only the killer team.` / `Always-on killer-team instinct;` → `Press the instinct key to see the killer team;`
-- `CleanerProvider` 类注释同步，并顺手把同段两处旧注释纠正：`isNeutrals=false → MOOD_KILLER` 改为 `isNeutrals=true → MOOD_JESTER`；清扫奖励 `+25` 改为 `+15`。
-
-**③ 源码包重导，覆盖旧包**
-
-- 新：`fengliang-源码-20261203.zip`（938,411 字节，172 个条目，标准 ZIP / `PK\x03\x04`，`testzip` 无损坏）
-- 旧：`fengliang-源码-20261202.zip` 与解包目录 `源码整理/fengliang-源码-20261202/` 已删除
-- ⚠️ **旧包其实不是 zip**：`tar -a -c -f *.zip` 在 Git Bash 下产出的是 **tar**（首字节是条目名），Windows 资源管理器双击打不开。本次改用 Python `zipfile` 生成真 zip。
-- `源码目录.md` 更新：导出时间、包结构（`mixin/` 35 + `mixin/client/` 14，旧文档误写 49/14）、150 文件 / 17,465 行，并新增「本版改动」一节。
-
-**④ 编译**：`gradle compileJava` → `BUILD SUCCESSFUL`（16s）。**仍未出 jar**，根目录 `fengliang.jar` 依旧是 21:14 的 867,033 字节 / `4d3a8464…`，比源码少 King `ENGINE_MARKS`、`king.simple` 新文案、本轮修女与清洁工改动。
-
-**⑤ 未实机验证（新增）**：81. 普通击杀修女，击杀者只收到上游那一笔（不再额外 +100）；82. 祷告中击杀修女，金币比普通击杀多 50；83. 清洁工介绍界面「本能透视：按下本能透视键后…」按本能键才看见杀手阵营。
-
----
-
-## 2026-12-03 13:30 · 清洁工透视文案按代码实际行为纠正
-
-**核对结论：清洁工的透视从来不是「只能看见杀手阵营」，而是「只看得见尸体、看不见任何活人」。**
-`client/CleanerInstinctColor#resolve` 的实现：`instinctOn==false` → `pass()`；本人是旁观者 → `pass()`；
-目标不是清洁工 → `pass()`；目标是 `PlayerBodyEntity` → 新尸体（`tickCount < 1200`）白色 `0xFFFFFFFF`、
-更早的淡灰 `0xFFC0C0C0`；目标是活人 → 明确 `no()`；其余交给上游。
-
-因此「常驻透视：只能看见杀手阵营的玩家」这句话有两处错（既非常驻，也非杀手阵营），
-13:12 那次只把「常驻」改成「本能」、保留了「杀手阵营」，仍然不对。本次按实际行为重写：
-
-| 位置 | 改动后 |
+| 位置 | 变更 |
 | --- | --- |
-| `role.fengliang.cleaner.description` | 本能透视：按下本能透视键后，看不见任何活人，只能看见尸体（1 分钟内的尸体为白色，更早的为淡灰色）。 |
-| `role.fengliang.cleaner.simple` | 杀手中立阵营。按本能透视键只能看见尸体、看不见活人；自带扫帚 5 次…… |
-| `en_us` 对应两条 | Instinct vision: press the instinct key to see corpses only and no living player at all. … / The instinct key reveals corpses only (never living players); … |
-| `CleanerProvider` 类注释第 72 行 | 同步改为「看不见任何活人，只看见尸体」 |
+| `新的开始/fengliang-源码.zip` | 替换为合并版（947,271 字节；`fengliang-源码/` 内含 src(main+test) + build.gradle + settings.gradle + gradle.properties + gradle wrapper + README + 源码目录.md，**不含 libs/build**） |
+| `新的开始/fengliang-源码-精简/src` | 替换为合并版 `src/main`（161 个 java 文件） |
+| `新的开始/源码及环境/src` | 替换为合并版 `src/main`；构建脚本与 libs（core 2.0.25）保持原样 |
+| `新的开始/fengliang.jar` | 替换为 926,017 字节新产物 |
+| `新的开始/源码及环境/README.md` | 同步为本 README。**注意：该文件覆盖前未单独备份，原内容（本地分支 README）已丢失**，如需恢复只能从本地分支的历史副本取；其余四处均有 `bak_20261204_1306` 备份 |
 
-其余数值逐条核对无误：扫帚 5 次、清扫奖励 15 金币、扫帚 200 / 裹尸袋 50、购买冷却 30 秒、使用冷却 60 秒、扫帚冷却 15 秒。
+**尚存问题（本轮未处理，均为 mike 基线自带或上游耦合，非本次改动引入）**
 
-**`role.fengliang.king.simple` 无需再改**：源码已是「周围 8 格有人死亡：所有冒险模式玩家（含你自己）缓慢 III 3 秒，随后缓慢 I 7 秒」，
-与 `triggerEngine`（`ENGINE_RADIUS_SQR = 8×8`、`ENGINE_TICKS = 60` + `ENGINE_AMPLIFIER = 2`、`SECOND_TICKS = 140` + `SECOND_AMPLIFIER = 0`、
-循环不排除 King）完全一致；`description` / `book.body` 同为「缓慢 III 3 秒 → 缓慢 I 7 秒」。全库已无「除你」表述。
-这三条文案之所以在实机看不到，只因为 `fengliang.jar` 仍是 12-02 21:14 的旧包。
-
-**编译**：`gradle compileJava` → `BUILD SUCCESSFUL`（16s）。仍未出 jar。
-
-**未实机验证（新增）**：84. 清洁工按本能透视键后看不见任何活人、只看见尸体；85. 1 分钟内的尸体白色、更早的淡灰。
-
----
-
-## 2026-12-03 13:36 · 三项遗留问题一次清完（文案 + 英文补全 + 单人语音）
-
-用户 2026-12-03 13:33「一律修改并更改源码」，三项全改。
-
-**① 养菇人成熟时长文案 45 秒 → 30 秒**
-
-`STAGE_TICKS = 20*15`、`MAX_STAGE = 2`，从种下到成熟只有 **0→1、1→2 两次生长 = 30 秒**，原文案「共 45 秒」是把三档当成了三段。
-- `role.fengliang.mushroom_grower.description`：`（成熟，共 45 秒）` → `（成熟，共 30 秒）`
-- `MushroomConstants:46` 注释：`三阶段共 45 秒` → `两次生长（0→1→2）共 30 秒成熟`
-- `GrowingMushroomEntity:31` 类注释：`三阶段各 15 秒` → `0→1、1→2 各 15 秒（种下到成熟共 30 秒），共 0/1/2 三档`
-- `GrowingMushroomEntity:256`：`重新走完 45 秒三阶段` → `重新走完 30 秒两次生长`
-- `en_us` 原本就写「15 s + another 15 s」，无 45 秒表述，未改。
-
-**② `en_us.json` 补齐 24 个键（164 → 188，与 zh_cn 齐平）**
-
-新增：`key.categories.fengliang.extra_voice_settings`、`key.fengliang.toggle_death_channel`、`message.fengliang.death_channel.*`（3 条）、
-`announcement.star.modifier.amnesia`、`info.screen.modifier.amnesia(.simple)`、
-静默猎手 8 条（role / description / simple / objectives / skill / message ×3 / book ×2）、
-更好的 Dream 6 条（role / description / simple / objectives / book ×2）。
-英文沿用现有风格：`Feather`（轻灵）、`Sneaky`（鬼祟）取上游 `stupid_express` / `noellesroles` 的官方英文名；`皮革噶的` 译作 `Leather Ga`。
-校验：`zh_cn` 与 `en_us` 均为 188 键，双向零差集。
-
-**③ 死亡语音频道：单人环境按键失效（P1）**
-
-`DeathChannelManager.register()` 原本把 `ServerPlayNetworking.registerGlobalReceiver` 包在
-`if (FabricLoader.getInstance().getEnvironmentType() == EnvType.SERVER)` 里；`EnvType.SERVER` 只对专用服务器为真，
-单人 / 对局域网开放的集成服务器判定是 `CLIENT` → 没有接收器，按键发包被直接丢弃（专用服正常，所以单人实测一直没发现）。
-改为**无条件注册**，同时删掉因此不再使用的 `EnvType` / `FabricLoader` 两个 import。
-
-**编译**：`gradle compileJava` → `BUILD SUCCESSFUL`（10s）。**仍未出 jar**，根目录 `fengliang.jar` 依旧是 12-02 21:14 的 867,033 字节 / `4d3a8464…`。
-
-**未实机验证（新增）**：86. 单人模式下按「切换死亡频道」键能收到「已退出死亡频道」；87. 英文客户端里静默猎手 / 更好的 Dream / 死亡频道 / 健忘症不再显示原始键名。
-
-## 2026-12-03 13:44 · 六条遗留问题清完 + 出 jar
-
-用户 2026-12-03 13:40「把上面那 6 条待办都清完再一起出包」，13:43「修改完之后再次将源码编译完成给我即可」。
-四项有分歧的按用户选定执行（消费即清 / 保持只主世界 / 4 处全加 require=0 / 不取消拿正常金币）。
-
-**① 胆小鬼枪冷却 ThreadLocal 残留 → 消费即清**
-
-`CowardGunCooldown.scale()` 取到射手后立刻 `CURRENT_SHOOTER.remove()`。反编译确认上游
-`GunShootPayload$Receiver` 每次开枪**只有一处** `addCooldown`（`method_7906`，条件是「未在冷却 + 属于 `COOLDOWN_GUNS`」），
-所以读到就是唯一一次机会；`receive` 中途抛异常也不会把射手残留到下一次别的冷却写入。
-`GunShootPayloadMixin` 的 HEAD-cancel 分支里原有的手动 `endShot()` 保留（不 cancel 时由 RETURN 兜底）。
-
-**② 养菇人种植计数换并发容器**
-
-`MushroomPlantTracker`：`HashMap` → `ConcurrentHashMap`、`LinkedHashSet` → `ConcurrentHashMap.newKeySet()`。
-代码只用 `add / remove / size`，不依赖插入顺序，换容器后不会出现「网络包线程读、主线程写」的
-`ConcurrentModificationException` 或半更新状态。
-
-**③ 每局结束的蘑菇清理：保持只清主世界**（用户 2026-12-03 选定）
-
-`cleanupMushroomPlants` 仍只遍历 `OnGameEnd` 传入的那个 level。依据是用户此前口径「只在主世界活动，其他两个世界不考虑」。
-跨维度种下的蘑菇不会在下一局开始前被清掉，属于已知取舍。
-
-**④ 修女任务金币被白吞**
-
-`RoleMethodDispatcherMixin.fengliang$nunTaskGift` 原本只判 `NunPrayerManager.isPrayingNun`，而
-`NunProvider.onNunTaskFinished` 还要求 `isNun`。两者不一致时（角色已变更）HEAD 仍 `ci.cancel()` →
-上游发钱段被跳过、祷告也没结束 → 这一单任务的金币凭空消失。
-补一条 `if (!NunProvider.isNun(serverPlayer)) return;`，条件对齐后才会 cancel；不成立就整个放行，走上游正常结算。
-
-**⑤ 四处 `@Redirect` 补 `require = 0`**
-
-与已有的 `RoleNamePuppetLabelMixin` 保持一致，上游改了调用形态时最多功能降级、不 `InjectionError` 崩游戏：
-
-| 文件 | 目标 | 降级后果 |
-|---|---|---|
-| `AmnesiaTaskRotationMixin` | `Collections.shuffle(List)` | 健忘症可能换到同一任务 |
-| `BetterDreamTaskMixin` | `RoleUtils.isPlayerTheJob` | 更好的 Dream 喝鸡尾酒不获得 USED_BANED |
-| `DreamBetterDreamMixin` | `SREGameWorldComponent.isRole` | 更好的 Dream 击杀不触发反馈 |
-| `client/HudMoodTintMixin` | `FakeGuiGraphics.blitSprite` | 冰淇莉心情图标退回原版 |
-
-**⑥ King 帝王引擎第一阶段 mark 用错时长**
-
-第一阶段只施加 `ENGINE_TICKS`（3 秒 / 60 tick），`ENGINE_MARKS` 却记 `ENGINE_TOTAL_TICKS`（3+7=200 tick）。
-清理时 `expected = expireAt - now` 被放大到约 200，别人同一时刻施加的 9 秒同级缓慢会被误判成引擎效果清掉。
-改为记 `ENGINE_TICKS`；`ENGINE_TOTAL_TICKS` 常量已无引用，删除。第二阶段 `applySecondSlow` 仍用 7 秒 mark 覆盖同一条目。
-
-**编译 / 出包**
-
-- `gradle compileJava` → `BUILD SUCCESSFUL`（10s）
-- `gradle build` → `BUILD SUCCESSFUL`（17s），`build/libs/fengliang-1.0.0.jar` **870,022 字节 / `945986c9…`**
-- 旧包已备份到 `测试包备份/fengliang.jar.bak_20261203_1344`（867,033 字节 / `4d3a8464…`，12-02 21:14）
-- 根目录 `fengliang.jar` 已替换为新包；`zipfile.testzip()` 无损坏，225 条目，`zh_cn` / `en_us` 齐全
-
-**未实机验证（新增）**：88. 胆小鬼开枪后换别人开枪，冷却仍按各自身份缩放（令牌消费即清不误伤）；89. 养菇人种 / 采 / 打掉时右下角 `x/3` 计数实时正确；90. 修女祷告对象中途退出后完成下一个任务，仍拿到正常任务金币；91. 四处 `@Redirect` 对应功能在当前上游版本下仍生效（require=0 只是失配时不崩）；92. King 第一阶段 3 秒内死亡，别人同等级、更长剩余的缓慢不被误清。
+1. 🟡 6 把枪的靶向 mixin 用 `@Mixin({...})` 数组 + 硬编码方法描述符字符串 `getGunTarget(...)`，无单测覆盖：上游改枪类名/签名即静默失效，皮套重新变「打不到」且不报错。
+2. 🟡 `SilentHunterThrowGuardMixin` 依赖上游 `registerPackets` 内联 `registerGlobalReceiver` 的写法；该风险已由本轮新增的实体 tick 兜底覆盖，但 `SilentHunterKnifeCooldownMixin`（近战侧）仍是单通道。
+3. 🟢 死亡去重 2 tick 窗口：2 tick 内复活再死会被当重复吞掉（极端场景）。
+4. 🟢 录制动作总量上限 1024，超限后 `recordAction` 静默返回 false，长录像动作会被截断且无提示。
+5. 🟢 `README` 角色清单仍写「十一个角色」且漏列养菇人，与 `fabric.mod.json` 的 12 职业不一致。
+6. 🟢 交付包仍含 `build/`（65MB）与 `logs/`（本轮 zip 已剔除，源工程目录内仍保留）。
+7. 🟢 表演者状态包每 tick 向每个在线玩家广播一次（20 包/秒·人），可改为变更推送；属性能优化，非缺陷。
+8. 未实机验证：皮套被 6 类枪命中、静默猎手投刀在「ThrowGuard 失效」路径下的 8 秒冷却、更好的 Dream 商店在 v2 economy 退化路径下的兜底。
 
 ---
 
-## 2026-12-03 22:45 · code-review-skill 审查后修复 6 项 bug（#4 属刻意设计不改）
+### 2026-12-04 21:45 · 更好的 Dream 的 dream_boat 右键放船通道
 
-用户 2026-12-03「#4 效果如果是在录制的时候松手，在播放的时候击杀，这是刻意为之；其他的修复并更新源码」。
-用 code-review-skill 分组审查全量源码（150 个 Java 文件），确认 7 项，按用户口径修 6 项。
-**本次已建 git 基线（`bbaab6b`），改完只提交源码，未替换根目录 `fengliang.jar`。**
+**现象**：更好的 Dream 买到「船」后右键方块没有任何反应（无船、无音效、无提示）。
 
-**① 表演者挥手去重字段跨录制残留**（`PerformerPlayerComponent`）
-`clearTransient()` 原本重置了 use 去重字段，却漏了 `lastRecordedSwingTick/SwingHand`。`recordedTicks` 每局从 0 重数，
-上一局残留的 tick 会和新一局同 tick 同手的挥手相撞，命中 `recordSwing` 的提前 return → 回放丢掉该次挥手 / 球棒击杀。
-补两行重置，与 use 字段对齐。
+**根因**（反编译 `star_rail_express-4.3.0.jar` 确认）：
 
-**② 清洁工裹尸袋 60 秒冷却未下发客户端**（`CleanerProvider`）
-`applyBodyBagCooldown()` 只 `addCooldown(1200)`，服务端改冷却不会自动同步；客户端预测拦截
-（`onUseEntity` 的 `isOnCooldown`）拿到的仍是上游 40 tick，2 秒后本地先删尸体、服务端仍拒绝 → 双端不同步。
-补发 `ClientboundCooldownPacket(BODY_BAG, 1200)`，与项目里静默猎手三处一致。扫帚 15 秒冷却无对应客户端预测拦截，未改。
+1. `noellesroles:dream_boat` 是上游 `DreamBoatItem`，**只重写 `useOn(UseOnContext)`**——必须右键方块才触发，右键空气不触发；实现了 `AdventureUsable` 以绕过 SRE 冒险模式对 `ItemStack.useOn` 的 `mayBuild` 拦截。
+2. `DreamBoatItem#useOn` 把放置交给 `DreamPlayerComponent#placeBoat`，而后者第一行是
+   `if (!this.isActiveDream()) return false;`，`isActiveDream()` 只认 `noellesroles:dream`。
+3. 判定不通过时 `useOn` 返回 `InteractionResult.FAIL`：不发消息、不放船、无音效，玩家侧就是「右键没反应」。
+4. 兜底细节：`placeBoat` 会先删掉自己上一艘船＋全场 `sre.dream` 标签的船，再生成橡木船，写 `boatUuid` / `boatEndTick`；`tickBoat`（无角色门槛）负责 10 秒消失、半径 3 内强制上船、乘客 `MOVE_BANED`。配置项：`dreamBoatDurationSeconds=10`、`dreamBoatCooldownSeconds=60`、`dreamBoatRadius=3`、`dreamBoatPrice=100`。
 
-**③ 表演者录制中死亡不收束**（`PerformerPlayerComponent`）
-`tick()` 的录制分支原本无存活检查（入口 `PerformerProvider.handleAbility` 和回放推进都有）。
-玩家死亡后仍录满 30 秒、且按 G 因存活检查无法主动结束 → 录进死亡/旁观姿态。
-补 `GameUtils.isPlayerAliveAndSurvival` 判断，不存活立即 `finishRecording(true)`。
+**本轮改动（新增 3 个文件、改 2 处配置，不动上游玩法）**
 
-**④ 风弹标记异常路径残留**（`WindChargeExplosionFlag` + `WindChargeExplosionStateMixin`）
-标记原本在 explode 的 HEAD 置位、RETURN 复位；explode 抛异常时 RETURN 不执行，标记永久残留，
-之后普通爆炸被误判成风弹而跳过伤害/掉落物保护。改为带时间戳（2 秒自动失效）+ 每次 explode 的 HEAD 先 `reset()`，
-双保险，不依赖异常时不会执行的 RETURN。
+1. **新增 `BetterDreamBoat`**：更好的 Dream 的放船通道，两条路径——
+   路径 1 直接调 `placeBoat`（上游放行时行为与上游一字不差）；路径 2 兜底自行按同样参数放船（同 `sre.dream` 标签、同橡木船型、同 `BOAT_PADDLE_LAND` 音效），再把 `boatUuid`/`boatEndTick`/`boatRideCount` 交回 `DreamPlayerComponent`，让上游 `tickBoat` 继续管「10 秒消失＋强制上船＋MOVE_BANED」，**不复制任何 tick 逻辑**。放不下时给聊天栏提示。
+2. **新增 `mixin/DreamBoatUseMixin`**：`@Inject(method="useOn", at=HEAD, cancellable)` 到 `DreamBoatItem`。只在**服务端**且角色为更好的 Dream 时接管；客户端与其它角色（含原版 Dream）直接 return 交还上游。
+3. **新增 `mixin/DreamPlayerBoatAccessor`**：`@Accessor` 写入 `boatUuid` / `boatEndTick` / `boatRideCount` 三个 private 字段（不复制 tick 逻辑，上游改时长/半径/人数上限时自动跟随）。
+4. **`fengliang.mixins.json`**：`mixins` 由 44 条增至 46 条（`DreamBoatUseMixin` 插在 `DreamBetterDreamMixin` 之后，`DreamPlayerBoatAccessor` 插在 `DreamMaceWindBurstMixin` 之后，均按字母序）。
+5. **语言文件**：新增 `message.fengliang.better_dream.boat_blocked`（zh_cn / en_us 各一条）。
 
-**⑤ 种植计数空桶只增不减**（`MushroomPlantTracker`）
-`bucket()` 用 `computeIfAbsent`，只读的 `canPlant/count/sync` 也会造空桶，`unregister` 不删空桶。
-拆出只读 `existing()`（无写入副作用），注销后 set 空则移除整个键。
+**编译期注意**：不能直接引用 `NoellesRolesConfig.HANDLER`——其返回类型受 `me.shedaniel.autoconfig.ConfigData` 约束，该库只由服务端运行时提供、不在本工程 classpath 上（直接引用会 `找不到 me.shedaniel.autoconfig.ConfigData 的类文件` 编译失败）。改为反射读 `dreamBoatDurationSeconds` / `dreamBoatCooldownSeconds`，读不到退回 10 / 60。
 
-**⑥ 孢子菇模型水平偏移 0.1 格**（`client/SporeBombRenderer`）
-`translate(-0.5)` 后接 `scale(0.8)`，PoseStack 右乘使实际为 `T(-0.5)·S(0.8)`，中心偏 -0.1。
-改为先 `scale` 后 `translate`，方块 `[0,1]` 正确居中到原点。
+**验证**
 
-**不修（用户判定为刻意设计）**：`PerformerActionExecutor.isKillAction()` 含 `RELEASE_USE_ITEM` —— 录制时松手、播放时击杀属预期。
+- 构建：本地 Gradle 9.5.0（`--no-daemon --offline`，JDK 21）→ `BUILD SUCCESSFUL`。
+  注：`gradlew` 指向 9.6.1，本机未缓存该发行版且离线拉不到，本轮改用已缓存的 `gradle-9.5.0` 直接执行，未改 `gradle-wrapper.properties`。
+- 产物 `fengliang-1.0.0.jar` = **931,745 字节 / `2edaa47c382cac62ffa375835f4bdb55`**。
+- 已校验字节码：产线 jar 中 `DreamBoatUseMixin` 的注入目标已由 `useOn` 正确重映射为 `method_7884`（与 `SilentHunterThrowingKnifeMixin` 的 `tick` → `method_5773` 同一机制）；`DreamPlayerBoatAccessor` 的三个 `@Accessor` 字段名保持字面量（上游 mod 类成员，不参与重映射）；`fengliang.mixins.json` 已列出两条新 mixin。
 
-**编译验证**：因 wrapper 的 Gradle 9.6.1 分发包下载超时（缓存仅剩 1.3M 的 `.part`），
-改用本机已完整的 Gradle 9.5.0 缓存跑 `build --no-daemon` → `BUILD SUCCESSFUL`（2m5s），
-`build/libs/fengliang-1.0.0.jar` 870,808 字节。日志中 mercury 重映射第三方 sources 的 `javax.annotation.Nullable`
-告警为非致命，不影响产物。Loom 1.17.13 对 9.5/9.6 均兼容；wrapper 配置未改。
+**部署（原文件已备份）**
 
-**未实机验证（新增）**：93. 表演者连续两局录制，同 tick 同手的挥手都能进回放；94. 清洁工裹尸袋用后 2 秒再点尸体，客户端不再提前删尸体；95. 表演者录制中死亡立即收束成可播放录像；96. 风弹爆炸异常后下一次普通爆炸仍正常伤玩家/毁掉落物；97. 养菇人反复查询/注销后计数 map 不留空桶；98. 孢子菇种下后视觉居中。
+| 位置 | 变更 |
+| --- | --- |
+| `新的开始/fengliang.jar` | 替换为 931,745 字节新产物；备份 `fengliang.jar.bak_20261204_2145`（926,017） |
+| `新的开始/源码及环境/src` | 新增 3 个 java 文件；改 `fengliang.mixins.json`、`zh_cn.json`、`en_us.json` |
+| `新的开始/fengliang-源码-精简/src` | 同步上述 6 个文件 |
 
-### 2026-12-03 23:40 · 测试端实机冒烟验证（启动成功）
+**未实机验证（新增）**：78. 更好的 Dream 右键方块能否放下船；79. 船 10 秒后消失、半径内玩家被强制上船且无法下船；80. 60 秒冷却是否按配置写入；81. 原版 Dream 的放船是否仍与上游一致（本轮未改其路径）。
 
-**部署**：`运行测试/mods/fengliang.jar` 先备份为 `fengliang.jar.bak_20261203_233331`（870,022 字节），
-再替换为 `build/libs/fengliang-1.0.0.jar`（870,808 字节，SHA-256 `6b3dfed3…`，225 条目、`testzip()` 无损坏）。
+**日志埋点**：兜底通道命中时打 INFO（`更好的 Dream xxx 的上游 isActiveDream 判定未放行，走兜底通道放船`），放不下时打 INFO 并给玩家提示——若实机仍无反应且日志里**完全没有**这两条，说明右键事件根本没到物品（被其它交互吞掉），需换通道排查。
 
-**修测试端环境**：原 `运行测试/mods` 只有 13 个 jar，缺大量前置导致 Fabric 依赖解析失败。
-按错误报告从能运行的 PCL 实例复制补齐：
-- `F:\PCL\.minecraft\versions\StarRailExpress\mods` → `architectury-13.0.8-fabric`、`cloth-config-15.0.140-fabric`、
-  `modmenu-11.0.4`、`sre-lib-1.0.3`（提供 `sre_resource`）、`[拾光定影] exposure-fabric-1.21.1-1.9.18`、
-  `ForgeConfigAPIPort-v21.1.6-1.21.1-Fabric`、`ratatouille-1.4.3-1.21.1`
-- `F:\PCL\.minecraft\versions\星辰列车版本大更新（可游戏内自动同步服务端）\.fabric\processedMods` →
-  `datasync_minecraft-0.10.2`、`cardinal-components-base/entity/world/scoreboard-6.1.3`
+**源码包同步（2026-12-05 13:08，已完成）**：`fengliang-源码.zip` 已同步本轮改动，原「未同步」说明作废——经核验，该 zip 的 196 个条目名**全部是合法 UTF-8 且带 0x800 标志位**，此前看到的 `fengliang-郸绳狳` 只是 GBK 控制台的显示错位，并不存在乱码风险，也没有必要规避重打包。
 
-**启动方式**：按测试端 version json 自行拼 classpath（79 个库，含 json 里无 `downloads` 字段的 8 个按坐标解析），
-用 `java-runtime-epsilon` 的 Java 25，`-Xmx4g -XX:+UseZGC`，`--quickPlaySingleplayer 新的世界 (1)` 自动进存档。
-未使用 PCL 图形界面，也未使用真实微软 token（离线账号启动）。
-
-**结果**：`JAVA EXIT CODE: 0`。Fabric 加载 92 个 mod，`noellesroles 1.0.0`（本 mod）在列，
-`Loaded 24 role extension provider(s)`，成功进入存档「新的世界 (1)」并正常保存退出。
-日志 `运行测试/test-launch.log`。无本 mod 相关的 ERROR；日志里的 `replayvoicechat` VerifyError、
-上游 `starrailexpress`/`noellesroles` 的 mixin 覆盖冲突、缺失模型/标签报错均属既有问题，与本次 6 项修复无关。
-
-**仍未实机验证**：本次只做到「能启动、能进世界、无崩溃」的冒烟级验证，93–98 六项具体行为仍需手动进游戏逐项确认。
+- 打包方式：以原 zip 的 196 个条目为骨架重建，**未改动条目原样保留**（条目顺序、时间戳、压缩方式 deflate、外部属性均不变），只替换 4 条、新增 3 条 → 199 条。
+- 替换：`README.md`、`src/main/resources/fengliang.mixins.json`、`src/main/resources/assets/fengliang/lang/zh_cn.json`、`src/main/resources/assets/fengliang/lang/en_us.json`。
+- 新增：`src/main/java/com/fengliang/BetterDreamBoat.java`、`.../mixin/DreamBoatUseMixin.java`、`.../mixin/DreamPlayerBoatAccessor.java`。
+- 保留：`src/test` 下 10 个测试类（工程目录里没有、只存在于 zip 中，全部原样保留），以及根目录 `build.gradle` / `gradlew` / `gradlew.bat` / `settings.gradle` / `gradle.properties` / `源码目录.md`。
+- README 处理：zip 内 README 用 LF，工程 README 为 CRLF + 末尾 46 行 LF。因此**未整文件覆盖**，而是保留 zip 原文 3313 行字节、只按 LF 追加新增行，避免全文行尾被改写。
+- 校验：条目名 100% UTF-8 且带 0x800；6 个源码文件与 `源码及环境/src` md5 逐一一致；`unzip -t` 无错误；实际解压 199 个文件、顶层 `fengliang-源码/` 正常、3 个新类各命中 1 个。
+- 备份：`fengliang-源码.zip.bak_20261205_1308`（950,769 字节 / `90b8c4cae47ebb0ab564cc24ddfc3929`）；新包 957,844 字节。

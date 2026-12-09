@@ -26,3 +26,11 @@ desktop.ini
 *.log
 *.tmp
 *~
+*.part
+
+# 本地二进制依赖：不入库，由工作区 shared-libs/ 或 Maven 提供
+libs/*.jar
+
+# 本地备份副本
+src.bak_*/
+*.bak_*

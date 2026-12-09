@@ -17,7 +17,7 @@ public final class FengLiangVoicePlugin implements VoicechatPlugin {
 
     @Override
     public String getPluginId() {
-        return "noellesroles";
+        return "fengliang_death_channel";
     }
 
     @Override

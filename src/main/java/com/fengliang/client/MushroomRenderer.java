@@ -1,6 +1,7 @@
 package com.fengliang.client;
 
 import com.fengliang.GrowingMushroomEntity;
+import com.fengliang.MushroomConstants;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -13,17 +14,14 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
- * 成长中的蘑菇渲染：直接借用原版方块模型。
- *
- * <p>用户 2026-12-01 口径：阶段 1（ang 0）不显示；阶段 2 显示为红色蘑菇；
- * 阶段 3 显示为绯红菌。这里用 {@code BlockRenderDispatcher.renderSingleBlock}
- * 渲染对应原版方块，不需要额外贴图资源。
+ * 成长中的蘑菇渲染：阶段 0 不显示且无地面阴影；阶段 1 显示为红色蘑菇；阶段 2 显示为绯红菌。
  */
 public class MushroomRenderer extends EntityRenderer<GrowingMushroomEntity> {
 
     public MushroomRenderer(EntityRendererProvider.Context context) {
         super(context);
-        this.shadowRadius = 0.2F;
+        // 阶段 0 须完全不可见，不在地板上留下黑影。
+        this.shadowRadius = 0.0F;
     }
 
     @Override
@@ -33,11 +31,10 @@ public class MushroomRenderer extends EntityRenderer<GrowingMushroomEntity> {
         if (stage <= 0) {
             return;
         }
-        BlockState state = stage >= 2
+        BlockState state = stage >= MushroomConstants.MAX_STAGE
                 ? Blocks.CRIMSON_FUNGUS.defaultBlockState()
                 : Blocks.RED_MUSHROOM.defaultBlockState();
         poseStack.pushPose();
-        // 方块模型以 (0.5, 0, 0.5) 为原点，实体原点是脚下中心，平移半个方块对齐。
         poseStack.translate(-0.5F, 0.0F, -0.5F);
         Minecraft.getInstance().getBlockRenderer().renderSingleBlock(state, poseStack, buffer, packedLight,
                 OverlayTexture.NO_OVERLAY);

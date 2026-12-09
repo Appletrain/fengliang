@@ -5,39 +5,42 @@ import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.event.OnGameEnd;
 import io.wifi.starrailexpress.event.OnGameStarted;
 import io.wifi.starrailexpress.game.GameUtils;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * “额外简单语音设置”：让死亡/旁观玩家可以退出死亡语音频道，并在本局内不再被自动拉回。
- *
- * <p>死亡频道由 SRE 的 TrainVoicePlugin 管理；客户端会每 30 秒尝试重新加入，
- * 因此除了立即退出外，还必须在服务端拦截 TrainVoicePlugin.addPlayer。
  */
 public final class DeathChannelManager {
 
-    /** 旁观者快照刷新间隔（tick）：每 1 秒一次，不再每 tick 全服遍历。 */
+    private static final Logger LOGGER = LoggerFactory.getLogger("fengliang-voice");
+    /** 旁观者快照刷新间隔（tick）：每 1 秒一次。 */
     private static final int SPECTATOR_REFRESH_INTERVAL_TICKS = 20;
+    /** 切换死亡频道的最小发包间隔（tick）：0.5 秒防刷包。 */
+    private static final int TOGGLE_COOLDOWN_TICKS = 10;
 
     private static final Set<UUID> OPT_OUT = ConcurrentHashMap.newKeySet();
+    private static final Map<UUID, Integer> LAST_TOGGLE_TICK = new ConcurrentHashMap<>();
 
-    /**
-     * 语音事件在 SVC 语音线程读取；用不可变快照避免跨线程读取 ServerPlayer 状态。
-     */
+    /** 语音事件在 SVC 语音线程读取；用不可变快照避免跨线程读取 ServerPlayer 状态。 */
     private static volatile Set<UUID> SPECTATORS = Set.of();
-
-    /** 反射桥，懒加载；为 null 表示还没解析成功（SVC 未就绪）。 */
+    /** 反射桥，懒加载；停服时重置，避免单人/局域网重进世界持有失效 API。 */
     private static volatile VoiceBridge BRIDGE;
 
     private DeathChannelManager() {
@@ -47,20 +50,31 @@ public final class DeathChannelManager {
         PayloadTypeRegistry.playC2S().register(
                 ToggleDeathChannelPayload.ID, ToggleDeathChannelPayload.CODEC);
 
-        // 无条件注册（用户 2026-12-03 口径）：EnvType.SERVER 只对专用服务器为真，
-        // 单人 / 对局域网开放的集成服务器判定是 CLIENT —— 之前用环境判断包住，
-        // 单人环境里根本没有接收器，按键发包后被直接丢弃。
+        // 同时支持独立服务端与单人/局域网集成服务端。
         ServerPlayNetworking.registerGlobalReceiver(
                 ToggleDeathChannelPayload.ID,
                 (payload, context) -> toggle(context.player()));
 
         OnGameStarted.EVENT.register(level -> {
             OPT_OUT.clear();
+            LAST_TOGGLE_TICK.clear();
             refreshSpectators(level.getServer());
         });
         OnGameEnd.EVENT.register((level, game) -> {
             OPT_OUT.clear();
+            LAST_TOGGLE_TICK.clear();
             SPECTATORS = Set.of();
+        });
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            UUID id = handler.player.getUUID();
+            OPT_OUT.remove(id);
+            LAST_TOGGLE_TICK.remove(id);
+        });
+        ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
+            OPT_OUT.clear();
+            LAST_TOGGLE_TICK.clear();
+            SPECTATORS = Set.of();
+            BRIDGE = null;
         });
 
         ServerTickEvents.END_SERVER_TICK.register(server -> {
@@ -72,14 +86,6 @@ public final class DeathChannelManager {
         });
     }
 
-    /**
-     * 自愈：只要 opt-out 玩家重新出现在 “Train Spectators” 组里，立刻再踢出去。
-     *
-     * <p>只拦截 {@code TrainVoicePlugin.addPlayer} 是不够的 —— SRE 自身、会议语音、
-     * 复活选择等模块有多处直接调用 {@code VoicechatConnection.setGroup}，
-     * 会绕过 mixin 把退出者静默拉回。这里按 1 秒一次的低频轮询兜底，
-     * 只针对 id 等于死亡组 id 的组，其他组一律不干预。
-     */
     private static void enforceOptOutChannel() {
         if (OPT_OUT.isEmpty()) {
             return;
@@ -88,7 +94,6 @@ public final class DeathChannelManager {
         if (bridge == null) {
             bridge = VoiceBridge.tryCreate();
             if (bridge == null) {
-                // SVC 尚未就绪（SERVER_API / 死亡组还没建），下一轮再试。
                 return;
             }
             BRIDGE = bridge;
@@ -96,7 +101,6 @@ public final class DeathChannelManager {
         bridge.kickOutOfDeathGroup(OPT_OUT);
     }
 
-    /** 只在低频刷新或玩家主动切换时重建快照，避免每 tick 分配 HashSet。 */
     private static void refreshSpectators(MinecraftServer server) {
         if (server == null) {
             return;
@@ -119,6 +123,16 @@ public final class DeathChannelManager {
     }
 
     private static void toggle(ServerPlayer player) {
+        MinecraftServer server = player.getServer();
+        if (server != null) {
+            int now = server.getTickCount();
+            Integer last = LAST_TOGGLE_TICK.get(player.getUUID());
+            if (last != null && now >= last && now - last < TOGGLE_COOLDOWN_TICKS) {
+                return;
+            }
+            LAST_TOGGLE_TICK.put(player.getUUID(), now);
+        }
+
         SREGameWorldComponent game = SREGameWorldComponent.KEY.get(player.level());
         if (game == null || !game.isRunning() || !GameUtils.isPlayerSpectator(player)) {
             player.displayClientMessage(
@@ -137,29 +151,18 @@ public final class DeathChannelManager {
             player.displayClientMessage(
                     Component.translatable("message.fengliang.death_channel.left"), true);
         }
-        // 主动切换后立刻刷新快照，不等下一次低频轮询。
-        refreshSpectators(player.getServer());
+        refreshSpectators(server);
     }
 
-    /**
-     * 避免直接引用 SVC API：TrainVoicePlugin 所在类实现了 SVC 的 VoicechatPlugin，
-     * 编译期直接调用会要求 SVC API 依赖。这里只反射调用两个静态方法。
-     */
     private static void invokeTrainVoice(String method, UUID playerId) {
         try {
             Class<?> type = Class.forName("io.wifi.starrailexpress.compat.TrainVoicePlugin");
             type.getMethod(method, UUID.class).invoke(null, playerId);
-        } catch (Throwable ignored) {
-            // SVC 未安装或方法不可用时，仅保留本 mod 的“退出”状态。
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
+            LOGGER.debug("TrainVoicePlugin.{} unavailable for {}: {}", method, playerId, e.getMessage());
         }
     }
 
-    /**
-     * SVC 语音 API 的反射桥：只做一件事 —— 判断某人是否在死亡组里，在就踢出去。
-     *
-     * <p>全程走接口 Method（{@code VoicechatServerApi} / {@code VoicechatConnection} / {@code Group}），
-     * 因为 SVC 的实现类不是 public，对着实现类反射会被模块访问检查挡下。
-     */
     private static final class VoiceBridge {
 
         private final Method getConnectionOf;
@@ -181,7 +184,6 @@ public final class DeathChannelManager {
             this.deathGroupId = deathGroupId;
         }
 
-        /** SVC 未装 / 死亡组尚未建立时返回 null，调用方下一轮重试。 */
         static VoiceBridge tryCreate() {
             try {
                 Class<?> plugin = Class.forName("io.wifi.starrailexpress.compat.TrainVoicePlugin");
@@ -204,7 +206,8 @@ public final class DeathChannelManager {
                         plugin.getMethod("resetPlayer", UUID.class),
                         api,
                         groupId);
-            } catch (Throwable ignored) {
+            } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
+                LOGGER.debug("Simple Voice Chat bridge not ready yet: {}", e.getMessage());
                 return null;
             }
         }
@@ -228,12 +231,12 @@ public final class DeathChannelManager {
                         if (deathGroupId.equals(groupId)) {
                             resetPlayer.invoke(null, id);
                         }
-                    } catch (InvocationTargetException ignored) {
-                        // 单个玩家身上出问题（连接正在销毁等）只跳过这个人。
+                    } catch (InvocationTargetException e) {
+                        LOGGER.debug("Skipped voice group check for {}: {}", id, e.getMessage());
                     }
                 }
-            } catch (Throwable ignored) {
-                // Method 本身不可用（反射链失效）就整段停用，不再产生开销。
+            } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
+                LOGGER.warn("Disabling death channel voice bridge due to reflection error", e);
                 broken = true;
             }
         }

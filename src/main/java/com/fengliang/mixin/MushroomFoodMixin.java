@@ -1,49 +1,53 @@
 package com.fengliang.mixin;
 
 import com.fengliang.MushroomLacing;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.util.UUID;
 
 /**
- * 吃下 / 喝下「被混入蘑菇」的食物时结算效果（养菇人）。
+ * 进食 / 饮用「被混入蘑菇的食物或饮料」时结算效果（养菇人）。
  *
- * <p>与 {@link SedativeFoodMixin} 一样挂在 {@code Item#finishUsingItem} 的 HEAD：
- * 这是所有可食用 / 可饮用物品的统一出口，此时 ItemStack 还在手上，能读到
- * {@code custom_data} 里的蘑菇标记。
- *
- * <p>毒蘑菇额外检查 2 分钟失效：下药超过 2 分钟才被取食，标记直接作废、不施加毒。
+ * <p>使用 {@link WrapOperation} 包裹 {@link LivingEntity#completeUsingItem} 中的
+ * {@code ItemStack#finishUsingItem}：在原调用前读取并清除下药 NBT，在原调用结束后再施加效果，
+ * 避免 {@code MilkBucketItem#finishUsingItem} 的 {@code removeAllEffects()} 清空未知蘑菇的随机药水效果。
  */
-@Mixin(Item.class)
+@Mixin(LivingEntity.class)
 public abstract class MushroomFoodMixin {
 
-    @Inject(method = "finishUsingItem", at = @At("HEAD"))
-    private void fengliang$applyLacedMushroom(ItemStack stack, Level level, LivingEntity living,
-            CallbackInfoReturnable<ItemStack> cir) {
-        if (level.isClientSide || !(living instanceof ServerPlayer player)) {
-            return;
+    @WrapOperation(
+            method = "completeUsingItem",
+            at = @At(
+                    value = "INVOKE",
+                    target = "Lnet/minecraft/world/item/ItemStack;finishUsingItem(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/LivingEntity;)Lnet/minecraft/world/item/ItemStack;"))
+    private ItemStack fengliang$applyLacedMushroom(ItemStack stack, Level level, LivingEntity entity,
+            Operation<ItemStack> original) {
+        MushroomLacing.Kind kind = null;
+        UUID applier = null;
+        if (!level.isClientSide && entity instanceof ServerPlayer && stack != null && !stack.isEmpty()) {
+            MushroomLacing.Kind detected = MushroomLacing.kindOf(stack);
+            if (detected != null) {
+                if (MushroomLacing.isExpired(stack, level.getGameTime())) {
+                    MushroomLacing.clearLace(stack);
+                } else {
+                    kind = detected;
+                    applier = MushroomLacing.applierOf(stack);
+                    MushroomLacing.clearLace(stack);
+                }
+            }
         }
-        MushroomLacing.Kind kind = MushroomLacing.kindOf(stack);
-        if (kind == null) {
-            return;
+        ItemStack result = original.call(stack, level, entity);
+        if (kind != null && entity instanceof ServerPlayer player
+                && player.isAlive() && !player.isSpectator()) {
+            MushroomLacing.apply(player, kind, applier);
         }
-        if (MushroomLacing.isExpired(stack, level.getGameTime())) {
-            MushroomLacing.clearLace(stack);
-            return;
-        }
-        UUID applier = MushroomLacing.applierOf(stack);
-        MushroomLacing.clearLace(stack);
-        if (!player.isAlive()) {
-            return;
-        }
-        MushroomLacing.apply(player, kind, applier);
+        return result;
     }
 }

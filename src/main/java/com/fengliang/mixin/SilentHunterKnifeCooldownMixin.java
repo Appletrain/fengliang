@@ -1,26 +1,26 @@
 package com.fengliang.mixin;
 
 import com.fengliang.SilentHunterProvider;
+import io.wifi.starrailexpress.content.item.KnifeItem;
 import io.wifi.starrailexpress.network.original.KnifeStabPayload;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
-import net.minecraft.network.protocol.game.ClientboundCooldownPacket;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
+import org.agmas.noellesroles.init.ModItems;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * 静默猎手使用飞刀近战命中后，把飞刀的 30 秒近战冷却改成 8 秒。
+ * 静默猎手近战冷却门控与 8 秒共享冷却覆盖。
  *
- * <p>只覆盖主手确实是飞刀、且当前角色为静默猎手的情况。
+ * <p>在 HEAD 阶段无条件校验飞刀共享冷却与主手刀校验，封堵通过切槽或副手绕过冷却的漏洞；
+ * 命中后将飞刀的 30 秒近战冷却覆盖为 8 秒（{@code ServerItemCooldowns#addCooldown} 自动同步客户端）。
  */
-@Mixin(KnifeStabPayload.Receiver.class)
+@Mixin(value = KnifeStabPayload.Receiver.class, priority = 900)
 public abstract class SilentHunterKnifeCooldownMixin {
 
-    /**
-     * 右键蓄力近战同样受 8 秒共享冷却限制：冷却期间直接取消命中。
-     */
     @Inject(method = "receive", at = @At("HEAD"), cancellable = true)
     private void fengliang$blockMeleeOnCooldown(
             KnifeStabPayload payload,
@@ -30,10 +30,10 @@ public abstract class SilentHunterKnifeCooldownMixin {
         if (player == null || !SilentHunterProvider.isSilentHunter(player)) {
             return;
         }
-        if (!player.getMainHandItem().is(org.agmas.noellesroles.init.ModItems.THROWING_KNIFE)) {
-            return;
-        }
-        if (player.getCooldowns().isOnCooldown(org.agmas.noellesroles.init.ModItems.THROWING_KNIFE)) {
+        ItemStack mainHand = player.getMainHandItem();
+        if (player.getCooldowns().isOnCooldown(ModItems.THROWING_KNIFE)
+                || !(mainHand.getItem() instanceof KnifeItem)
+                || player.getCooldowns().isOnCooldown(mainHand.getItem())) {
             ci.cancel();
         }
     }
@@ -52,14 +52,11 @@ public abstract class SilentHunterKnifeCooldownMixin {
         if (player == null || !SilentHunterProvider.isSilentHunter(player)) {
             return;
         }
-        if (!player.getMainHandItem().is(org.agmas.noellesroles.init.ModItems.THROWING_KNIFE)) {
+        if (!player.getMainHandItem().is(ModItems.THROWING_KNIFE)) {
             return;
         }
         player.getCooldowns().addCooldown(
-                org.agmas.noellesroles.init.ModItems.THROWING_KNIFE,
+                ModItems.THROWING_KNIFE,
                 SilentHunterProvider.KNIFE_COOLDOWN_TICKS);
-        player.connection.send(new ClientboundCooldownPacket(
-                org.agmas.noellesroles.init.ModItems.THROWING_KNIFE,
-                SilentHunterProvider.KNIFE_COOLDOWN_TICKS));
     }
 }

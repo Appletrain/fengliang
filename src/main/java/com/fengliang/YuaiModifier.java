@@ -1,14 +1,16 @@
 package com.fengliang;
 
+import com.fengliang.network.YuaiRevealS2CPayload;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.api.TMMRoles;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.event.OnGameEnd;
+import io.wifi.starrailexpress.event.OnGameInitialized;
 import io.wifi.starrailexpress.event.OnGameStarted;
 import io.wifi.starrailexpress.game.GameUtils;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
-import com.fengliang.network.YuaiRevealS2CPayload;
 import net.minecraft.core.Holder;
 import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.resources.ResourceLocation;
@@ -30,33 +32,22 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * 词条：雨爱 / Rain Love
  *
- * <p>用户口径（2026-11-24）：
+ * <p>核心口径：
  * <ul>
  *   <li>默认不可见；触发后只对持有者永久可见（靠 {@link YuaiRevealS2CPayload} 解锁本地词条列表）</li>
  *   <li>15% 出现率、每局最多 1 人、不限制最少人数</li>
- *   <li>只出现在平民 / 警长 / 杀手阵营（中立一律排除）</li>
- *   <li>平民与警长算同一阵营（好人）：存活好人只剩自己时触发</li>
- *   <li>杀手：存活杀手只剩自己时触发</li>
- *   <li>触发时给全场所有在线玩家（含旁观、跨维度）播一遍「雨爱」，整局只一次</li>
+ *   <li>只出现在平民 / 警长 / 杀手阵营（中立与杀手中立一律排除）</li>
+ *   <li>仅当本局该阵营曾出现 ≥2 名存活成员且此后衰减为只剩持有者一人时触发，
+ *       避免 1 杀手局开局 0.5 秒直接暴露</li>
  * </ul>
- *
- * <p>触发检测每 10 tick 跑一次（够快，又不至于每 tick 遍历全服）。人数统计直接按
- * {@link SRERole} 的阵营标记数，不用 {@code getAlivePlayerRoleTeamInfo()}：后者把中立拆成
- * 四类计数，反而不好表达「好人 = 平民 + 警长」。
  */
 public final class YuaiModifier {
 
-    /** 与既有「酗酒 / 健忘症」词条同命名空间。 */
     public static final ResourceLocation ID =
             ResourceLocation.fromNamespaceAndPath("noellesroles", "yuai");
 
-    /** 雨蓝。 */
     public static final int COLOR = 0xFF4A7DBF;
 
-    /**
-     * 15% = 1500/10000（上游 {@code getRoundMaxCount} 用 {@code nextInt(0,10000) <= chance}）。
-     * {@code setDefaultEnableNeededPlayerCount(-1)} 表示不设人数下限。
-     */
     public static final SREModifier YUAI = HMLModifiers.registerModifier(new SREModifier(
             ID,
             COLOR,
@@ -69,10 +60,12 @@ public final class YuaiModifier {
             .setDefaultMax(1)
             .setDefaultEnableNeededPlayerCount(-1);
 
-    /** 本局已经触发过（含音乐还没放完的情况）；整局一次，不重播。 */
+    /** 本局已经触发过；整局只一次，不重播。 */
     private static final Set<UUID> TRIGGERED = ConcurrentHashMap.newKeySet();
 
-    private static int tick;
+    /** 记录本局各阵营是否曾至少有 2 名存活成员（用于避免 1 杀手局开局 0.5 秒秒触发）。 */
+    private static volatile boolean hadMultipleKillers;
+    private static volatile boolean hadMultipleGood;
 
     private YuaiModifier() {
     }
@@ -80,15 +73,19 @@ public final class YuaiModifier {
     public static void register() {
         refreshApplicableRoles();
 
-        OnGameStarted.EVENT.register(level -> {
-            TRIGGERED.clear();
-            // 服务端视角也恢复隐藏：单人存档里客户端与服务端同 JVM，重置才不会带到下一局。
-            YUAI.setHidden(true);
+        // 早于词条分配重置隐藏标志并刷新白名单，防止单人/局域网次局提前暴露雨爱及首局遗漏晚注册角色。
+        OnGameInitialized.EVENT.register(level -> {
+            resetRoundState();
             refreshApplicableRoles();
         });
-        OnGameEnd.EVENT.register((level, game) -> TRIGGERED.clear());
+        OnGameStarted.EVENT.register(level -> {
+            resetRoundState();
+            refreshApplicableRoles();
+        });
+        OnGameEnd.EVENT.register((level, game) -> resetRoundState());
+        ServerLifecycleEvents.SERVER_STOPPING.register(server -> resetRoundState());
         ModifierAssigned.EVENT.register((player, modifier) -> {
-            if (modifier == YUAI) {
+            if (player != null && modifier == YUAI) {
                 TRIGGERED.remove(player.getUUID());
             }
         });
@@ -96,14 +93,26 @@ public final class YuaiModifier {
         ServerTickEvents.END_SERVER_TICK.register(YuaiModifier::onServerTick);
     }
 
-    /**
-     * 只允许平民 / 警长 / 杀手。每局刷新一次：上游与自定义角色可能在注册后才进
-     * {@code TMMRoles.ROLES}，固定一次会漏掉后来的角色。
-     */
+    private static void resetRoundState() {
+        TRIGGERED.clear();
+        hadMultipleKillers = false;
+        hadMultipleGood = false;
+        YUAI.setHidden(true);
+    }
+
+    /** 纯逻辑辅助：仅当某阵营本局曾存活至少 2 人且当前仅剩 1 人时才允许触发雨爱。 */
+    public static boolean shouldTriggerSoloReveal(int aliveCount, boolean hadMultipleMembers) {
+        return hadMultipleMembers && aliveCount == 1;
+    }
+
+    private static boolean isExcludedNeutral(SRERole role) {
+        return role == null || role.isNeutrals() || role.isNeutralForKiller();
+    }
+
     private static void refreshApplicableRoles() {
         HashSet<SRERole> allowed = new HashSet<>();
         for (SRERole role : TMMRoles.ROLES.values()) {
-            if (role == null || role.isNeutrals()) {
+            if (isExcludedNeutral(role)) {
                 continue;
             }
             if (role.isInnocent() || role.isVigilanteTeam() || role.isKillerTeam()) {
@@ -116,7 +125,7 @@ public final class YuaiModifier {
     }
 
     private static void onServerTick(MinecraftServer server) {
-        if (++tick % 10 != 0) {
+        if (server.getTickCount() % 10 != 0) {
             return;
         }
         if (server.getPlayerList().getPlayers().isEmpty()) {
@@ -133,26 +142,29 @@ public final class YuaiModifier {
             return;
         }
 
-        int innocent = 0;
-        int vigilante = 0;
+        int good = 0;
         int killer = 0;
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             if (!GameUtils.isPlayerAliveAndSurvival(player)) {
                 continue;
             }
             SRERole role = game.getRole(player);
-            if (role == null || role.isNeutrals()) {
+            if (isExcludedNeutral(role)) {
                 continue;
             }
             if (role.isKillerTeam()) {
                 killer++;
-            } else if (role.isVigilanteTeam()) {
-                vigilante++;
-            } else if (role.isInnocent()) {
-                innocent++;
+            } else if (role.isVigilanteTeam() || role.isInnocent()) {
+                good++;
             }
         }
-        if (killer + vigilante + innocent == 0) {
+        if (killer >= 2) {
+            hadMultipleKillers = true;
+        }
+        if (good >= 2) {
+            hadMultipleGood = true;
+        }
+        if (killer + good == 0) {
             return;
         }
 
@@ -168,16 +180,15 @@ public final class YuaiModifier {
                 continue;
             }
             SRERole role = game.getRole(holder);
-            if (role == null || role.isNeutrals()) {
+            if (isExcludedNeutral(role)) {
                 continue;
             }
 
             boolean fire;
             if (role.isKillerTeam()) {
-                fire = killer == 1;
+                fire = shouldTriggerSoloReveal(killer, hadMultipleKillers);
             } else if (role.isVigilanteTeam() || role.isInnocent()) {
-                // 用户口径：平民与警长算同一阵营，好人只剩自己就算「只剩你一人」。
-                fire = innocent + vigilante == 1;
+                fire = shouldTriggerSoloReveal(good, hadMultipleGood);
             } else {
                 fire = false;
             }
@@ -189,11 +200,8 @@ public final class YuaiModifier {
 
     private static void trigger(MinecraftServer server, ServerPlayer holder) {
         TRIGGERED.add(holder.getUUID());
-
-        // 只解锁持有者自己的词条列表。
         ServerPlayNetworking.send(holder, new YuaiRevealS2CPayload());
 
-        // 全场（含旁观、跨维度）：逐人下发，坐标用听众自己的位置，避免距离衰减。
         Holder<SoundEvent> sound = Holder.direct(FengLiangSounds.YUAI);
         for (ServerPlayer listener : server.getPlayerList().getPlayers()) {
             listener.connection.send(new ClientboundSoundPacket(

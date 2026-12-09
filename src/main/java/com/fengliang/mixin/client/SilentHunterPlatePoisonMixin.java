@@ -1,8 +1,10 @@
-package com.fengliang.mixin;
+package com.fengliang.mixin.client;
 
 import com.fengliang.SilentHunterProvider;
 import io.wifi.starrailexpress.content.block_entity.PlateTrayBlockEntity;
 import io.wifi.starrailexpress.index.TMMParticles;
+import net.fabricmc.api.EnvType;
+import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
@@ -14,11 +16,12 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * 静默猎手的食物盘/饮料盘下毒视野。
+ * 静默猎手的食物盘/饮料盘下毒视野（仅客户端）。
  *
  * <p>只看盘子上的 poisoner 标记，不要求 armorer（防御药剂）。
  * 每次只对已加载的单个盘子做一次轻量随机判定，不做全服扫描。
  */
+@Environment(EnvType.CLIENT)
 @Mixin(PlateTrayBlockEntity.class)
 public abstract class SilentHunterPlatePoisonMixin {
 

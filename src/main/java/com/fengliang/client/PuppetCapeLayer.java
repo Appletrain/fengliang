@@ -123,9 +123,6 @@ public final class PuppetCapeLayer
         float vertical = Mth.clamp((float) dy * 10.0F, -6.0F, 32.0F);
         float forward = Mth.clamp((float) (dx * sin + dz * cos) * 100.0F, 0.0F, 150.0F);
         float sideways = Mth.clamp((float) (dx * cos - dz * sin) * 100.0F, -20.0F, 20.0F);
-        if (forward < 0.0F) {
-            forward = 0.0F;
-        }
 
         float bob = Mth.lerp(partialTick, entity.fengliang$bobO(), entity.fengliang$bob());
         vertical += Mth.sin(Mth.lerp(partialTick,

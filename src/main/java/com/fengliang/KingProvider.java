@@ -18,15 +18,18 @@ import com.habitrain.core.api.role.v2.definition.RoleSpawnProfile;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.api.SRERole.MoodType;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
+import io.wifi.starrailexpress.event.OnGameEnd;
+import io.wifi.starrailexpress.event.OnGameInitialized;
+import io.wifi.starrailexpress.event.OnGameStarted;
 import io.wifi.starrailexpress.event.OnPlayerDeath;
 import io.wifi.starrailexpress.util.ShopEntry;
-import net.fabricmc.api.EnvType;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
-import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -41,9 +44,10 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.Level;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -51,13 +55,15 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * King —— 警长阵营角色，被动“帝王引擎”。
+ * King —— 警长阵营角色，被动「帝王引擎」。
  *
- * <p>King 带 {@code vigilanteTeam} 从 Vigilante 池刷新，但
- * {@code occupiedRoleCount(0)} 表示他不占用警长栏位：上游
- * {@code SREMurderGameMode.getAllRoles} 会统计 {@code occupiedRoleCount <= 0}
- * 的已抽警长并额外补抽同等数量，因此有 King 的对局警长总数恰好比杀手多 1
- * （两者的基础配额都是 {@code 玩家数 / 6}）。
+ * <p>核心修复：
+ * <ul>
+ *   <li>以单一受控 {@link ActiveEngineState} 取代非线程安全队列，死亡/断线/换角/重触发立即覆盖或取消全部剩余心跳与二段缓慢；</li>
+ *   <li>{@code onLost} 移出 {@code KING_UUIDS}；死亡掉假枪校验 {@code isGameRunning}；</li>
+ *   <li>限定同维度玩家，二段缓慢校验 King 存活，移除 {@code EnvType.SERVER} 守卫并无条件清理全局表；</li>
+ *   <li>{@link #isKing} 改用 ID 比较。</li>
+ * </ul>
  */
 public final class KingProvider {
 
@@ -68,29 +74,40 @@ public final class KingProvider {
     private static final int ENGINE_TICKS = 3 * 20;
     private static final int ENGINE_AMPLIFIER = 2; // 缓慢 III
     private static final int SECOND_TICKS = 7 * 20;
-    private static final int SECOND_AMPLIFIER = 0; // 缓慢 I
+    private static final int ENGINE_TOTAL_TICKS = ENGINE_TICKS + SECOND_TICKS;
+    private static final int HEARTBEAT_INTERVAL_TICKS = 20;
     private static final double ENGINE_RADIUS_SQR = 8.0D * 8.0D;
 
-    private record ScheduledTask(long executeAt, Runnable action) {
+    /** 记录帝王引擎为每名受影响玩家施加的预期结束 tick 与缓慢等级，避免误清不匹配等级或更长来源的外部减速。 */
+    private record EngineSlowEntry(long expireTick, int amplifier) {
     }
 
-    private static final List<ScheduledTask> SCHEDULED_TASKS = new ArrayList<>();
+    /** 单一受控帝王引擎状态（仅在服务端主线程读写），刷新原地覆写、停用置空。 */
+    private static final class ActiveEngineState {
+        final UUID kingId;
+        final ResourceKey<Level> dimension;
+        final List<UUID> targets;
+        int heartbeatsRemaining;
+        long nextHeartbeatTick;
+        final long secondSlowTick;
+        final long engineEndTick;
+        boolean secondSlowApplied;
 
-    private static SRERole kingRole;
-
-    /**
-     * 某个玩家身上「由帝王引擎施加的那一层缓慢」的快照。
-     *
-     * <p>Minecraft 的 {@link MobEffectInstance} 不记录来源，直接 {@code removeEffect} 会连别人
-     * （猎手、其它角色、词条）施加的缓慢一起清掉。这里记下引擎施加的等级与到期时刻，
-     * 清理时只有「等级一致、剩余时长不超过记录值」才移除 —— 别人叠加的更强 / 更久的缓慢原样保留。
-     */
-    private record EngineMark(int amplifier, long expireAt) {
+        ActiveEngineState(UUID kingId, ResourceKey<Level> dimension, List<UUID> targets, long startTick) {
+            this.kingId = kingId;
+            this.dimension = dimension;
+            this.targets = targets;
+            this.heartbeatsRemaining = 7;
+            this.nextHeartbeatTick = startTick + HEARTBEAT_INTERVAL_TICKS;
+            this.secondSlowTick = startTick + ENGINE_TICKS;
+            this.engineEndTick = startTick + ENGINE_TOTAL_TICKS;
+        }
     }
 
-    private static final Map<UUID, EngineMark> ENGINE_MARKS = new ConcurrentHashMap<>();
-    private static final Set<UUID> HANDLED_KING_DEATHS = ConcurrentHashMap.newKeySet();
-    /** 本局 King UUID；即使死亡后角色查询失效，也能兜底掉落。 */
+    private static @Nullable ActiveEngineState activeEngine;
+    private static final Map<UUID, EngineSlowEntry> ENGINE_UNTIL = new ConcurrentHashMap<>();
+    /** 仅对 2 tick 内的重复死亡事件去重，允许原地复活的 King 再次死亡时正常掉落假枪。 */
+    private static final Map<UUID, Long> LAST_KING_DEATH_TICK = new ConcurrentHashMap<>();
     private static final Set<UUID> KING_UUIDS = ConcurrentHashMap.newKeySet();
 
     public static void register(RoleExtensionRegistrar registrar) {
@@ -105,21 +122,17 @@ public final class KingProvider {
                         .build())
                 .faction(RoleFactionProfile.builder()
                         .innocent()
-                        // 警长阵营：从 Vigilante 池刷新。
                         .vigilanteTeam()
                         .build())
                 .spawn(RoleSpawnProfile.builder()
                         .defaultMax(1)
                         .enableChance(8000)
-                        // 与其余附属包角色完全一致：无人数门槛、无地图白名单。
                         .needPlayerCount(-1)
                         .maxPlayerCount(-1)
                         .build())
                 .compatibility(RoleCompatibilityProfile.builder()
                         .canBeRandomed()
                         .canPickUpRevolver()
-                        // 不占警长栏位：上游 getAllRoles 统计 <=0 的已抽警长后额外补抽，
-                        // 因此有 King 的对局警长总数 = 杀手数 + 1。
                         .occupiedRoleCount(0)
                         .build())
                 .book(RoleBookContent.of(RoleBookPage.of(
@@ -138,7 +151,7 @@ public final class KingProvider {
                 .canSeeTime(false)
                 .build();
 
-        kingRole = RoleRuntimeFix.track(registrar.add(definition));
+        RoleRuntimeFix.track(registrar.add(definition));
 
         registrar.hooks(KING_KEY, RoleScope.HOLDER, RoleHooks.builder()
                 .lifecycle(new RoleLifecycleHooks() {
@@ -146,20 +159,15 @@ public final class KingProvider {
                     public void onAssigned(ServerPlayer player, RoleHookContext ctx) {
                         KING_UUIDS.add(player.getUUID());
                         giveFakeGun(player);
-                        HANDLED_KING_DEATHS.remove(player.getUUID());
+                        LAST_KING_DEATH_TICK.remove(player.getUUID());
                     }
 
                     @Override
                     public void onLost(ServerPlayer player, RoleHookContext ctx) {
-                        removeEngineEffects(player.getServer());
-                    }
-
-                    @Override
-                    public void onGameEnd(ServerLevel level, RoleHookContext ctx) {
-                        ENGINE_MARKS.clear();
-                        HANDLED_KING_DEATHS.clear();
-                        KING_UUIDS.clear();
-                        SCHEDULED_TASKS.clear();
+                        KING_UUIDS.remove(player.getUUID());
+                        if (activeEngine != null && activeEngine.kingId.equals(player.getUUID())) {
+                            removeEngineEffects(player.getServer());
+                        }
                     }
                 })
                 .combat(new RoleCombatHooks() {
@@ -170,13 +178,16 @@ public final class KingProvider {
                 })
                 .build());
 
-        // 其他玩家死亡：检查 8 格内的 King。
-        // King 自己的死亡由 onDeath 处理；这里再兜底一次，靠 HANDLED_KING_DEATHS 去重。
+        // OnGameInitialized 早于角色分配，全量清表；OnGameStarted 晚于 onAssigned，仅清暂态不抹空 KING_UUIDS。
+        OnGameInitialized.EVENT.register(level -> clearAllState());
+        OnGameStarted.EVENT.register(level -> clearTransientRoundState());
+        OnGameEnd.EVENT.register((level, game) -> clearAllState());
+        ServerLifecycleEvents.SERVER_STOPPING.register(server -> clearAllState());
+
         OnPlayerDeath.EVENT.register((victim, deathReason) -> {
             if (!(victim instanceof ServerPlayer serverVictim)) {
                 return;
             }
-            // 死亡后玩家已被切到旁观者，isKing 可能查不到；用本局 UUID 兜底。
             if (isKing(serverVictim) || KING_UUIDS.contains(serverVictim.getUUID())) {
                 handleKingDeath(serverVictim, serverVictim.getServer());
             } else {
@@ -184,23 +195,39 @@ public final class KingProvider {
             }
         });
 
-        // 最后兜底：某些死亡流程不一定触发 OnPlayerDeath；UUID 仍在即可处理。
         ServerLivingEntityEvents.AFTER_DEATH.register((entity, damageSource) -> {
-            if (entity instanceof ServerPlayer player && KING_UUIDS.contains(player.getUUID())) {
+            if (entity instanceof ServerPlayer player
+                    && (isKing(player) || KING_UUIDS.contains(player.getUUID()))) {
                 handleKingDeath(player, player.getServer());
             }
         });
 
-        ServerTickEvents.END_SERVER_TICK.register(KingProvider::runScheduledTasks);
+        ServerTickEvents.END_SERVER_TICK.register(KingProvider::tickActiveEngine);
 
-        if (FabricLoader.getInstance().getEnvironmentType() == EnvType.SERVER) {
-            ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
-                ServerPlayer player = handler.getPlayer();
-                if (player != null && isKing(player)) {
-                    removeEngineEffects(server);
-                }
-            });
-        }
+        // 逻辑服务端断线清理（移除 EnvType.SERVER 守卫以兼容单人/局域网）。
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            ServerPlayer player = handler.getPlayer();
+            if (player == null) {
+                return;
+            }
+            UUID id = player.getUUID();
+            LAST_KING_DEATH_TICK.remove(id);
+            boolean wasKing = KING_UUIDS.remove(id) || isKing(player);
+            if (wasKing && activeEngine != null && activeEngine.kingId.equals(id)) {
+                removeEngineEffects(server);
+            }
+        });
+    }
+
+    private static void clearTransientRoundState() {
+        activeEngine = null;
+        ENGINE_UNTIL.clear();
+        LAST_KING_DEATH_TICK.clear();
+    }
+
+    private static void clearAllState() {
+        clearTransientRoundState();
+        KING_UUIDS.clear();
     }
 
     private static void handleOtherDeath(ServerPlayer victim) {
@@ -208,138 +235,135 @@ public final class KingProvider {
         if (server == null) {
             return;
         }
-        for (ServerPlayer king : server.getPlayerList().getPlayers()) {
-            if (!isKing(king)) {
-                continue;
-            }
-            if (!isAdventure(king) || !isGameRunning(king)) {
-                continue;
-            }
-            if (king.level() != victim.level()) {
+        ServerLevel level = victim.serverLevel();
+        for (ServerPlayer king : level.players()) {
+            if (!isKing(king) || !isAdventure(king) || !isGameRunning(king)) {
                 continue;
             }
             if (king.distanceToSqr(victim) > ENGINE_RADIUS_SQR) {
                 continue;
             }
-            triggerEngine(server, king);
+            triggerEngine(king);
         }
     }
 
-    private static void triggerEngine(MinecraftServer server, ServerPlayer king) {
-        SREGameWorldComponent game = SREGameWorldComponent.KEY.get(king.level());
-        if (game == null) {
+    private static void triggerEngine(ServerPlayer king) {
+        ServerLevel level = king.serverLevel();
+        SREGameWorldComponent game = SREGameWorldComponent.KEY.getNullable(level);
+        if (game == null || !game.isRunning()) {
             return;
         }
+        long now = level.getGameTime();
+        playEngineSound(level);
 
-        // 音效：0~7 秒各播放 1 次，共 8 次。
-        playEngineSound(server);
-        for (int i = 1; i < 8; i++) {
-            int delay = i * 20;
-            schedule(server, delay, () -> playEngineSound(server));
-        }
-
-        // 第一阶段：全场缓慢 III 3 秒；包含 King 自己。
         List<UUID> affected = new ArrayList<>();
-        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            if (!isAdventure(player)) {
-                continue;
-            }
-            // 只影响本局参与者，不影响大厅/观战玩家。
-            if (!game.getRoles().containsKey(player.getUUID())) {
+        for (ServerPlayer player : level.players()) {
+            if (!isAdventure(player) || !game.getRoles().containsKey(player.getUUID())) {
                 continue;
             }
             MobEffectInstance effect = new MobEffectInstance(
                     MobEffects.MOVEMENT_SLOWDOWN, ENGINE_TICKS, ENGINE_AMPLIFIER, false, false, true);
             if (player.addEffect(effect)) {
                 affected.add(player.getUUID());
-                ENGINE_MARKS.put(player.getUUID(), new EngineMark(
-                        ENGINE_AMPLIFIER, player.level().getGameTime() + ENGINE_TICKS));
+                ENGINE_UNTIL.put(player.getUUID(), new EngineSlowEntry(now + ENGINE_TICKS, ENGINE_AMPLIFIER));
                 player.displayClientMessage(Component.translatable("message.fengliang.king.engine"), true);
             }
         }
+        // 原地覆写单一状态对象：短时间多次触发不会叠加心跳或令旧二段缓慢覆盖新计时。
+        activeEngine = new ActiveEngineState(king.getUUID(), level.dimension(), affected, now);
+    }
 
-        // 第二阶段：3 秒后对同一批玩家追加缓慢 I 7 秒。
-        if (!affected.isEmpty()) {
-            UUID kingId = king.getUUID();
-            schedule(server, ENGINE_TICKS, () -> applySecondSlow(server, kingId, affected));
+    private static void tickActiveEngine(MinecraftServer server) {
+        ActiveEngineState state = activeEngine;
+        if (state == null) {
+            return;
+        }
+        ServerLevel level = server.getLevel(state.dimension);
+        ServerPlayer king = server.getPlayerList().getPlayer(state.kingId);
+        if (level == null || king == null || king.hasDisconnected()
+                || !isKing(king) || !isAdventure(king) || !isGameRunning(king)) {
+            removeEngineEffects(server);
+            return;
+        }
+        long now = level.getGameTime();
+        if (state.heartbeatsRemaining > 0 && now >= state.nextHeartbeatTick) {
+            playEngineSound(level);
+            state.heartbeatsRemaining--;
+            state.nextHeartbeatTick = now + HEARTBEAT_INTERVAL_TICKS;
+        }
+        if (!state.secondSlowApplied && now >= state.secondSlowTick) {
+            state.secondSlowApplied = true;
+            applySecondSlow(level, state.targets, now);
+        }
+        // 保持 activeEngine 存活直至 10 秒二段缓慢完全结束，确保第 7~10 秒死亡/断线/换角同样立即解除缓慢。
+        if (!isEngineStillActive(state.heartbeatsRemaining, state.secondSlowApplied, now, state.engineEndTick)) {
+            activeEngine = null;
+            ENGINE_UNTIL.clear();
         }
     }
 
-    private static void playEngineSound(MinecraftServer server) {
-        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+    /** 纯逻辑辅助：判定帝王引擎是否仍在生效期内（涵盖全部 8 次心跳及 10 秒完整二段缓慢）。 */
+    public static boolean isEngineStillActive(int heartbeatsRemaining, boolean secondSlowApplied,
+            long now, long engineEndTick) {
+        return heartbeatsRemaining > 0 || !secondSlowApplied || now < engineEndTick;
+    }
+
+    /** 纯逻辑辅助：判断目标当前缓慢效果是否匹配帝王引擎施加的阶段等级与剩余时长。 */
+    public static boolean shouldRemoveEngineSlow(int actualAmplifier, int actualDuration,
+            int expectedAmplifier, long remainingTicks) {
+        return remainingTicks >= 0L
+                && actualAmplifier == expectedAmplifier
+                && actualDuration <= remainingTicks + 5L;
+    }
+
+    private static void playEngineSound(ServerLevel level) {
+        for (ServerPlayer player : level.players()) {
             player.playNotifySound(SoundEvents.WARDEN_HEARTBEAT, SoundSource.NEUTRAL, 8.0F, 1.0F);
         }
     }
 
-    private static void applySecondSlow(MinecraftServer server, UUID kingId, List<UUID> targets) {
-        ServerPlayer king = server.getPlayerList().getPlayer(kingId);
-        if (king == null || !isKing(king) || !isGameRunning(king)) {
+    private static void applySecondSlow(ServerLevel level, List<UUID> targets, long now) {
+        SREGameWorldComponent game = SREGameWorldComponent.KEY.getNullable(level);
+        if (game == null || !game.isRunning()) {
             return;
         }
-        SREGameWorldComponent game = SREGameWorldComponent.KEY.get(king.level());
-        if (game == null) {
-            return;
-        }
-
+        MinecraftServer server = level.getServer();
         for (UUID id : targets) {
             ServerPlayer player = server.getPlayerList().getPlayer(id);
-            if (player == null || !isAdventure(player) || !game.getRoles().containsKey(id)) {
+            if (player == null || player.level() != level
+                    || !isAdventure(player) || !game.getRoles().containsKey(id)) {
                 continue;
             }
             MobEffectInstance effect = new MobEffectInstance(
                     MobEffects.MOVEMENT_SLOWDOWN, SECOND_TICKS, 0, false, false, true);
             if (player.addEffect(effect)) {
-                ENGINE_MARKS.put(id, new EngineMark(
-                        SECOND_AMPLIFIER, player.level().getGameTime() + SECOND_TICKS));
+                ENGINE_UNTIL.put(id, new EngineSlowEntry(now + SECOND_TICKS, 0));
             }
         }
     }
 
-    private static void schedule(MinecraftServer server, int delayTicks, Runnable action) {
-        long executeAt = server.overworld().getGameTime() + delayTicks;
-        synchronized (SCHEDULED_TASKS) {
-            SCHEDULED_TASKS.add(new ScheduledTask(executeAt, action));
-        }
-    }
-
-    private static void runScheduledTasks(MinecraftServer server) {
-        // 任务为空时立即返回，避免每 tick 加锁和分配 ArrayList；
-        // 有任务时也只每 2 tick 检查一次（延迟都是整秒，精度足够）。
-        if (server.getTickCount() % 2 != 0 || SCHEDULED_TASKS.isEmpty()) {
-            return;
-        }
-        long now = server.overworld().getGameTime();
-        List<Runnable> due = new ArrayList<>();
-        synchronized (SCHEDULED_TASKS) {
-            Iterator<ScheduledTask> iterator = SCHEDULED_TASKS.iterator();
-            while (iterator.hasNext()) {
-                ScheduledTask task = iterator.next();
-                if (task.executeAt() <= now) {
-                    due.add(task.action());
-                    iterator.remove();
-                }
-            }
-        }
-        for (Runnable action : due) {
-            action.run();
-        }
+    /** 纯逻辑辅助：仅对 2 tick 内的重复死亡回调去重，不阻断原地复活后的再次死亡结算。 */
+    public static boolean isDuplicateDeathTick(@Nullable Long lastDeathTick, long nowTick) {
+        return lastDeathTick != null && Math.abs(nowTick - lastDeathTick) <= 2L;
     }
 
     private static void handleKingDeath(ServerPlayer king, MinecraftServer server) {
-        if (!HANDLED_KING_DEATHS.add(king.getUUID())) {
+        long now = king.level().getGameTime();
+        Long lastTick = LAST_KING_DEATH_TICK.get(king.getUUID());
+        if (isDuplicateDeathTick(lastTick, now)) {
             return;
         }
+        LAST_KING_DEATH_TICK.put(king.getUUID(), now);
         MinecraftServer actualServer = server != null ? server : king.getServer();
-        removeEngineEffects(actualServer);
-
-        // 本局 UUID 仍在就掉落；onGameEnd 会清空 UUID，因此结束后死亡不掉。
-        if (actualServer != null) {
+        if (activeEngine != null && activeEngine.kingId.equals(king.getUUID())) {
+            removeEngineEffects(actualServer);
+        }
+        if (actualServer != null && isGameRunning(king)) {
             dropFakeGun(king);
         }
         KING_UUIDS.remove(king.getUUID());
     }
 
-    /** 直接生成 ItemEntity，避免玩家已切旁观者/背包清空导致 drop 不生效。 */
     private static void dropFakeGun(ServerPlayer king) {
         Item fakeGun = fakeGunItem();
         if (fakeGun == Items.AIR) {
@@ -356,49 +380,27 @@ public final class KingProvider {
         level.addFreshEntity(item);
     }
 
-    /**
-     * 提前结束帝王引擎的减速（King 死亡 / 失去角色 / 断线）。
-     *
-     * <p>2026-12-02 用户口径：<b>只清「关于 King 的」那一层缓慢</b>。Minecraft 的效果没有来源标记，
-     * 所以这里按 {@link EngineMark} 做特征匹配：
-     * <ul>
-     *   <li>等级必须等于引擎施加时记录的等级 —— 别人叠加了更强（等级更高）的缓慢时不动；</li>
-     *   <li>剩余时长不得超过记录值（引擎效果只随时间递减，允许 1 tick 误差）—— 别人叠加了更久的缓慢时不动。</li>
-     * </ul>
-     * 两条都满足才 {@code removeEffect}，其余情况一律保留。
-     *
-     * <p>2026-12-03：第一阶段 mark 只记 {@link #ENGINE_TICKS}（3 秒，即实际施加的时长），
-     * 不再记 3+7 秒。此前记 10 秒会让「剩余时长」的容差窗口放到 200 tick，
-     * 别人在同一时刻施加的 9 秒缓慢会被误判成引擎效果清掉。第二阶段
-     * {@link #applySecondSlow} 会用 7 秒的 mark 覆盖同一条目。
-     */
-    private static void removeEngineEffects(MinecraftServer server) {
+    private static void removeEngineEffects(@Nullable MinecraftServer server) {
+        activeEngine = null;
         if (server == null) {
-            ENGINE_MARKS.clear();
+            ENGINE_UNTIL.clear();
             return;
         }
-        for (Map.Entry<UUID, EngineMark> entry : ENGINE_MARKS.entrySet()) {
+        for (Map.Entry<UUID, EngineSlowEntry> entry : ENGINE_UNTIL.entrySet()) {
             ServerPlayer player = server.getPlayerList().getPlayer(entry.getKey());
-            if (player == null) {
+            if (player == null || player.hasDisconnected()) {
                 continue;
             }
-            EngineMark mark = entry.getValue();
-            MobEffectInstance current = player.getEffect(MobEffects.MOVEMENT_SLOWDOWN);
-            if (current == null || current.getAmplifier() != mark.amplifier()) {
-                continue;
+            EngineSlowEntry slowEntry = entry.getValue();
+            long remain = slowEntry.expireTick() - player.level().getGameTime();
+            MobEffectInstance slow = player.getEffect(MobEffects.MOVEMENT_SLOWDOWN);
+            // 仅移除等级匹配且时长不超过帝王引擎当前阶段剩余时间的缓慢效果，避免误清酗酒/孢子菇/旱冰等外部减速。
+            if (slow != null && shouldRemoveEngineSlow(
+                    slow.getAmplifier(), slow.getDuration(), slowEntry.amplifier(), remain)) {
+                player.removeEffect(MobEffects.MOVEMENT_SLOWDOWN);
             }
-            long now = player.level().getGameTime();
-            if (now > mark.expireAt()) {
-                // 引擎效果已自然过期，此刻身上若还有缓慢，必然是别的来源。
-                continue;
-            }
-            int expected = (int) Math.max(0L, mark.expireAt() - now);
-            if (current.getDuration() > expected + 1) {
-                continue;
-            }
-            player.removeEffect(MobEffects.MOVEMENT_SLOWDOWN);
         }
-        ENGINE_MARKS.clear();
+        ENGINE_UNTIL.clear();
     }
 
     private static void giveFakeGun(ServerPlayer player) {
@@ -413,12 +415,16 @@ public final class KingProvider {
         player.containerMenu.broadcastChanges();
     }
 
-    public static boolean isKing(Player player) {
-        if (kingRole == null) {
+    public static boolean isKing(@Nullable Player player) {
+        if (player == null || player.level() == null) {
             return false;
         }
-        SREGameWorldComponent game = SREGameWorldComponent.KEY.get(player.level());
-        return game != null && game.isRole(player, kingRole);
+        SREGameWorldComponent game = SREGameWorldComponent.KEY.getNullable(player.level());
+        if (game == null) {
+            return false;
+        }
+        SRERole role = game.getRole(player);
+        return role != null && KING_ID.equals(role.identifier());
     }
 
     private static boolean isAdventure(ServerPlayer player) {
@@ -428,7 +434,7 @@ public final class KingProvider {
     }
 
     private static boolean isGameRunning(Player player) {
-        SREGameWorldComponent game = SREGameWorldComponent.KEY.get(player.level());
+        SREGameWorldComponent game = SREGameWorldComponent.KEY.getNullable(player.level());
         return game != null && game.isRunning();
     }
 

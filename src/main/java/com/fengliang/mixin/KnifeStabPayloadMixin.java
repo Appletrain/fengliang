@@ -1,23 +1,41 @@
 package com.fengliang.mixin;
 
+import com.fengliang.PerformerPlaybackManager;
+import com.fengliang.PerformerPuppetEntity;
 import com.fengliang.PerformerServerHooks;
+import com.fengliang.SilentHunterProvider;
+import io.wifi.starrailexpress.api.SRERole;
+import io.wifi.starrailexpress.api.TMMRoles;
+import io.wifi.starrailexpress.cca.SREGameWorldComponent;
+import io.wifi.starrailexpress.content.item.KnifeItem;
 import io.wifi.starrailexpress.game.GameConstants;
+import io.wifi.starrailexpress.game.GameUtils;
+import io.wifi.starrailexpress.game.KillerKnifeDurability;
+import io.wifi.starrailexpress.game.roles.SpecialGameModeRoles;
+import io.wifi.starrailexpress.index.TMMItems;
+import io.wifi.starrailexpress.index.TMMSounds;
 import io.wifi.starrailexpress.network.original.KnifeStabPayload;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.item.ItemStack;
+import org.agmas.noellesroles.init.ModItems;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * C3+b：SRE 没有参考源码的 {@code BayonetStabC2SPacket}，
- * 因此把「刺刀刺」近似挂到可及的 {@code KnifeStabPayload$Receiver} / 匕首刺链：
- * 一次服务端权威匕首刺请求同时记录成 BAYONET_STAB 语义动作，
- * 并保留「命中皮套就强制结束播放」的判定。
+ * 匕首/飞刀命中表演者皮套的服务端权威校验。
+ *
+ * <p>优先级 950（晚于 900 的 {@link SilentHunterKnifeCooldownMixin}，早于上游默认 1000 的
+ * {@code PuppeteerBodyKnifePayloadMixin}），完整校验存活、持刀、冷却、耐久与 3 格距离，
+ * 并在有效命中时补齐音效、耐久消耗、挥手与冷却。
  */
-@Mixin(KnifeStabPayload.Receiver.class)
+@Mixin(value = KnifeStabPayload.Receiver.class, priority = 950)
 public abstract class KnifeStabPayloadMixin {
 
     private static final String FENGLIANG_RECEIVE =
@@ -25,19 +43,70 @@ public abstract class KnifeStabPayloadMixin {
                     + "Lnet/fabricmc/fabric/api/networking/v1/ServerPlayNetworking$Context;)V";
 
     @Inject(method = FENGLIANG_RECEIVE, at = @At("HEAD"), cancellable = true)
-    private void fengliang$recordKnifeStabAndBreakPlayback(KnifeStabPayload payload,
+    private void fengliang$breakPlaybackOnKnifeStab(KnifeStabPayload payload,
             ServerPlayNetworking.Context context, CallbackInfo ci) {
         ServerPlayer player = context.player();
         Entity target = player.serverLevel().getEntity(payload.target());
-        // 打中皮套：上游接收器会因目标不是 ServerPlayer 直接 return，这里必须自己收口。
-        if (PerformerServerHooks.stopPlaybackByWeaponTarget(
-                target, player, GameConstants.DeathReasons.KNIFE)) {
-            ci.cancel();
+        if (!(target instanceof PerformerPuppetEntity puppet)) {
+            return;
         }
-        /*
-         * 这里不再记录动作：刀的刺击与「松手」是同一时刻的同一件事，
-         * 录制统一由 PerformerServerHooks.recordReleaseUse 收口（带真实蓄力时长）。
-         * 在包里再记一条会变成同一次举刀杀两个人。
-         */
+        // 目标是本模组皮套：一律由此处权威收口，绝不落入上游无鉴权的 PuppeteerBodyKnifePayloadMixin。
+        boolean aliveOrCreative = player.isAlive() && !player.isSpectator()
+                && (GameUtils.isPlayerAliveAndSurvival(player) || player.isCreative());
+        if (!aliveOrCreative || puppet.distanceTo(player) > 3.0D
+                || !PerformerPlaybackManager.isPuppet(puppet)) {
+            ci.cancel();
+            return;
+        }
+
+        ItemStack mainHand = player.getMainHandItem();
+        ItemStack knife = isValidKnife(mainHand) ? mainHand
+                : (player.getOffhandItem().is(ModItems.THROWING_KNIFE) ? player.getOffhandItem() : ItemStack.EMPTY);
+        if (knife.isEmpty() || player.getCooldowns().isOnCooldown(knife.getItem())) {
+            ci.cancel();
+            return;
+        }
+
+        boolean durabilityKnife = KillerKnifeDurability.isDurabilityModeEnabled(player.level())
+                && KillerKnifeDurability.isMarkedKnife(knife);
+        if (durabilityKnife && KillerKnifeDurability.isDepleted(knife)) {
+            player.displayClientMessage(
+                    Component.translatable("message.sre.knife.depleted").withStyle(ChatFormatting.DARK_RED), true);
+            ci.cancel();
+            return;
+        }
+
+        if (PerformerServerHooks.stopPlaybackByWeaponTarget(puppet, player, GameConstants.DeathReasons.KNIFE)) {
+            puppet.playSound(TMMSounds.ITEM_KNIFE_STAB, 1.0F, 1.0F);
+            if (durabilityKnife && KillerKnifeDurability.consumeOne(knife, player)) {
+                player.displayClientMessage(
+                        Component.translatable("message.sre.knife.broken").withStyle(ChatFormatting.DARK_RED), true);
+            }
+            player.swing(InteractionHand.MAIN_HAND);
+            if (!player.isCreative()) {
+                SREGameWorldComponent game = SREGameWorldComponent.KEY.getNullable(player.level());
+                SRERole role = game == null ? null : game.getRole(player);
+                boolean exempt = role != null
+                        && (TMMRoles.LOOSE_END.identifier().equals(role.identifier())
+                                || SpecialGameModeRoles.SUPER_LOOSE_END.identifier().equals(role.identifier()));
+                if (!exempt) {
+                    int cd = SilentHunterProvider.isSilentHunter(player)
+                            ? SilentHunterProvider.KNIFE_COOLDOWN_TICKS
+                            : GameConstants.ITEM_COOLDOWNS.getOrDefault(TMMItems.KNIFE, 600);
+                    player.getCooldowns().addCooldown(knife.getItem(), cd);
+                }
+            }
+        }
+        ci.cancel();
+    }
+
+    private static boolean isValidKnife(ItemStack stack) {
+        if (stack.isEmpty()) {
+            return false;
+        }
+        return stack.is(TMMItems.KNIFE)
+                || stack.is(ModItems.STALKER_KNIFE)
+                || stack.is(ModItems.THROWING_KNIFE)
+                || stack.getItem() instanceof KnifeItem;
     }
 }

@@ -3,6 +3,8 @@ package com.fengliang;
 import io.wifi.starrailexpress.cca.SREPlayerTaskComponent.Task;
 import io.wifi.starrailexpress.event.OnGameEnd;
 import io.wifi.starrailexpress.event.OnGameStarted;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import org.agmas.harpymodloader.component.WorldModifierComponent;
@@ -17,7 +19,8 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * 词条：健忘症 / Amnesia
  *
- * <p>任务存在 90 秒后强制轮换为另一个任务；轮换后的任务不会与刚被换下的任务相同。
+ * <p>任务存在 90 秒后强制轮换为另一个任务；轮换后的任务不会与刚被换下的任务相同
+ * （若当前池中仅剩该任务，则保留原池以避免空任务）。
  */
 public final class AmnesiaModifier {
 
@@ -43,12 +46,15 @@ public final class AmnesiaModifier {
 
     public static void register() {
         ModifierAssigned.EVENT.register((player, modifier) -> {
-            if (modifier == AMNESIA) {
+            if (player != null && modifier == AMNESIA) {
                 FORBIDDEN.remove(player.getUUID());
             }
         });
         OnGameStarted.EVENT.register(level -> FORBIDDEN.clear());
         OnGameEnd.EVENT.register((level, game) -> FORBIDDEN.clear());
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) ->
+                FORBIDDEN.remove(handler.player.getUUID()));
+        ServerLifecycleEvents.SERVER_STOPPING.register(server -> FORBIDDEN.clear());
     }
 
     public static boolean hasModifier(ServerPlayer player) {

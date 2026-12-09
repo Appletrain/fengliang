@@ -15,7 +15,10 @@ import io.wifi.starrailexpress.api.SRERole.MoodType;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.event.OnGameEnd;
 import io.wifi.starrailexpress.event.OnGameStarted;
+import io.wifi.starrailexpress.game.GameUtils;
 import io.wifi.starrailexpress.util.ShopEntry;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
@@ -29,13 +32,6 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 胆小鬼（{@code noellesroles:coward}，平民阵营）。
- *
- * <p>逐 tick 的 san 动态倍率由 {@code MoodDrainMixin} 挂到
- * {@code ModEffects.getMoodDrainMultiplier(LivingEntity)}（方案 ① + 边界 a：
- * 叠乘后 clamp 到 [0.5, 2.0]）。抖动参考「更好的 Dream」的 TREMBLE + 心跳脉冲，
- * 客户端 FOV / 相机抖动见 {@code com.fengliang.client.CowardClientEffects}。
- *
- * <p>用户确认：左轮只能捡、商店不卖左轮，只卖镇静试剂；所有枪的冷却为正常值 ×0.5。
  */
 public final class CowardProvider {
 
@@ -44,10 +40,8 @@ public final class CowardProvider {
     public static final ResourceLocation ID =
             ResourceLocation.fromNamespaceAndPath(MOD_ID, "coward");
 
-    private static SRERole cowardRole;
-
-    /** 玩家 UUID -> 镇静试剂下次可购买的时间戳（毫秒）。跨对局时清空。 */
-    private static final Map<UUID, Long> SEDATIVE_PURCHASE_UNTIL = new ConcurrentHashMap<>();
+    /** 玩家 UUID -> 镇静试剂下次可购买的服务端 gameTime tick。 */
+    private static final Map<UUID, Long> SEDATIVE_PURCHASE_UNTIL_TICK = new ConcurrentHashMap<>();
 
     private CowardProvider() {
     }
@@ -72,17 +66,12 @@ public final class CowardProvider {
                 .compatibility(RoleCompatibilityProfile.builder()
                         .canBeRandomed()
                         .canSeeCoin()
-                        // 左轮只能靠捡（警长掉落的左轮），商店里不卖。
                         .canPickUpRevolver()
                         .occupiedRoleCount(1)
                         .build())
                 .economy(RoleEconomyProfile.builder()
                         .live(CowardProvider::shopEntries)
                         .build())
-                // 用户 2026-11-18 确认：照乘务员的界面做成「简介 / 详细介绍 / 故事 / 联动」
-                // 四页，商店与初始物品两页由 RoleIntroduceScreenShopTabsMixin 补回上游原生页签。
-                // habitrain_core 的 RoleIntroduceScreenMixin 遇到非空 book 会 tabs.clear()，
-                // 所以原生页签全部由这里接管，正文直接复用 presentation 里的两个键，避免两处维护。
                 .book(RoleBookContent.of(
                         RoleBookPage.of(
                                 Component.translatable("book.fengliang.coward.intro.title"),
@@ -99,18 +88,23 @@ public final class CowardProvider {
                 .maxSprintTime(200)
                 .build();
 
-        cowardRole = RoleRuntimeFix.track(registrar.add(definition));
+        RoleRuntimeFix.track(registrar.add(definition));
 
         OnGameStarted.EVENT.register(level -> clearPurchaseCooldowns());
         OnGameEnd.EVENT.register((level, game) -> clearPurchaseCooldowns());
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            if (handler.player != null) {
+                SEDATIVE_PURCHASE_UNTIL_TICK.remove(handler.player.getUUID());
+            }
+        });
+        ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
+            clearPurchaseCooldowns();
+            CowardWeaponIndex.clearCache();
+        });
     }
 
-    /** 参考源码把左轮商店条目注释掉了：胆小鬼只能捡别人的左轮。 */
     public static List<ShopEntry> shopEntries() {
         List<ShopEntry> entries = new ArrayList<>();
-        // 用户 2026-11-14 确认：售价 150 金币；每次购买成功后个人冷却 240 秒。
-        // 冷却期间条目仍显示（上游 setFailedMessage(null) 早于 canBuy，canBuy=false 不会自动提示），
-        // 因此这里自己发一条 actionbar 告诉玩家还剩多少秒。
         entries.add(new ShopEntry(new ItemStack(ModItems.SEDATIVE),
                 CowardConstants.SEDATIVE_PRICE, ShopEntry.Type.POISON) {
             @Override
@@ -118,11 +112,12 @@ public final class CowardProvider {
                 if (!super.canBuy(player)) {
                     return false;
                 }
-                long remainMillis = remainingPurchaseCooldown(player);
-                if (remainMillis > 0L) {
-                    player.displayClientMessage(Component.translatable(
+                long remainTicks = remainingPurchaseCooldownTicks(player);
+                if (remainTicks > 0L) {
+                    // 使用 setFailedMessage 避免同 tick 被上游 purchase_failed 覆盖。
+                    this.setFailedMessage(Component.translatable(
                             "message.fengliang.coward.sedative_cooldown",
-                            (remainMillis + 999L) / 1000L), true);
+                            (remainTicks + 19L) / 20L));
                     return false;
                 }
                 return true;
@@ -131,10 +126,9 @@ public final class CowardProvider {
             @Override
             public boolean onBuy(Player player) {
                 boolean bought = super.onBuy(player);
-                if (bought) {
-                    SEDATIVE_PURCHASE_UNTIL.put(player.getUUID(),
-                            System.currentTimeMillis()
-                                    + CowardConstants.SEDATIVE_PURCHASE_COOLDOWN_MILLIS);
+                if (bought && player != null && player.level() != null) {
+                    SEDATIVE_PURCHASE_UNTIL_TICK.put(player.getUUID(),
+                            player.level().getGameTime() + CowardConstants.SEDATIVE_PURCHASE_COOLDOWN_TICKS);
                 }
                 return bought;
             }
@@ -142,27 +136,37 @@ public final class CowardProvider {
         return entries;
     }
 
-    /** 距下次可购买镇静试剂还剩多少毫秒；返回 0 表示现在就能买。 */
-    private static long remainingPurchaseCooldown(Player player) {
-        Long until = SEDATIVE_PURCHASE_UNTIL.get(player.getUUID());
-        return until == null ? 0L : Math.max(0L, until - System.currentTimeMillis());
+    private static long remainingPurchaseCooldownTicks(Player player) {
+        if (player == null || player.level() == null) {
+            return 0L;
+        }
+        Long until = SEDATIVE_PURCHASE_UNTIL_TICK.get(player.getUUID());
+        if (until == null) {
+            return 0L;
+        }
+        long now = player.level().getGameTime();
+        if (now >= until) {
+            SEDATIVE_PURCHASE_UNTIL_TICK.remove(player.getUUID(), until);
+            return 0L;
+        }
+        return until - now;
     }
 
-    /** 对局开始 / 结束时清空购买冷却，避免跨局残留。 */
     public static void clearPurchaseCooldowns() {
-        SEDATIVE_PURCHASE_UNTIL.clear();
+        SEDATIVE_PURCHASE_UNTIL_TICK.clear();
     }
 
+    /** 仅在对局运行中、玩家存活（非旁观/创造）且角色为胆小鬼时生效。 */
     public static boolean isActive(Player player) {
-        if (player == null || cowardRole == null) {
+        if (player == null || !GameUtils.isPlayerAliveAndSurvival(player)) {
             return false;
         }
         SREGameWorldComponent game = SREGameWorldComponent.KEY.getNullable(player.level());
-        return game != null && game.isRole(player, cowardRole);
+        return game != null && game.isRunning() && isAssigned(game.getRole(player));
     }
 
     public static boolean isAssigned(SRERole role) {
-        return cowardRole != null && cowardRole == role;
+        return role != null && ID.equals(role.identifier());
     }
 
     public static void onRoleAssigned(Player player) {

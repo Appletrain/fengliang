@@ -2,7 +2,7 @@ package com.fengliang.mixin;
 
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
-import net.minecraft.world.entity.projectile.windcharge.WindCharge;
+import net.minecraft.world.entity.projectile.windcharge.AbstractWindCharge;
 import net.minecraft.world.level.Explosion;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -23,12 +23,15 @@ public abstract class WindChargeCenterKnockbackMixin {
     private void fengliang$randomizeCenterItemPush(boolean spawnParticles, CallbackInfo ci) {
         Explosion self = (Explosion) (Object) this;
         Entity source = self.getDirectSourceEntity();
-        if (!(source instanceof WindCharge) || source.level().isClientSide) {
+        if (!(source instanceof AbstractWindCharge) || source.level().isClientSide) {
             return;
         }
 
-        Vec3 center = self.center();
         double radius = self.radius();
+        if (radius <= 0.0D) {
+            return;
+        }
+        Vec3 center = self.center();
         AABB area = new AABB(center, center).inflate(radius + 0.5D);
 
         for (ItemEntity item : source.level().getEntitiesOfClass(ItemEntity.class, area)) {

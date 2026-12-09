@@ -1,71 +1,64 @@
 package com.fengliang.mixin;
 
 import com.fengliang.SilentHunterProvider;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
-import net.minecraft.network.protocol.game.ClientboundCooldownPacket;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.level.ServerPlayer;
+import org.agmas.noellesroles.content.item.ThrowingKnife;
+import org.agmas.noellesroles.init.ModItems;
 import org.agmas.noellesroles.init.ModPacketsReciever;
 import org.agmas.noellesroles.packet.TryThrowItemPacket;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * 静默猎手的 Q 投掷门控。
+ * 静默猎手的 Q / 右键投掷门控与 8 秒共享冷却。
  *
- * <p>SRE 现有的投掷处理只在冷却剩余很少时才拦截；这里在服务端入口直接检查
- * 飞刀物品冷却，保证 8 秒共享冷却期间所有栏位的飞刀都无法投出。
- * 同时，在投掷成功后立即写入 8 秒冷却，不依赖飞刀实体的第一 tick。
+ * <p>在 {@link ModPacketsReciever#registerPackets()} 注册 {@link TryThrowItemPacket#ID}
+ * 处理器时进行无侵入包装，避免绑定编译期易漂移的合成 lambda 名称及 ThreadLocal。
  */
 @Mixin(ModPacketsReciever.class)
 public abstract class SilentHunterThrowGuardMixin {
 
-    private static final ThreadLocal<Boolean> PENDING_THROW =
-            ThreadLocal.withInitial(() -> Boolean.FALSE);
-
-    @Inject(method = "lambda$registerPackets$28", at = @At("HEAD"), cancellable = true)
-    private static void fengliang$blockThrowOnCooldown(
-            TryThrowItemPacket payload,
-            ServerPlayNetworking.Context context,
-            CallbackInfo ci) {
-        PENDING_THROW.remove();
-        ServerPlayer player = context.player();
-        if (player == null || !SilentHunterProvider.isSilentHunter(player)) {
-            return;
+    @WrapOperation(
+            method = "registerPackets",
+            at = @At(
+                    value = "INVOKE",
+                    target = "Lnet/fabricmc/fabric/api/networking/v1/ServerPlayNetworking;registerGlobalReceiver(Lnet/minecraft/network/protocol/common/custom/CustomPacketPayload$Type;Lnet/fabricmc/fabric/api/networking/v1/ServerPlayNetworking$PlayPayloadHandler;)Z"))
+    private static <T extends CustomPacketPayload> boolean fengliang$wrapTryThrowReceiver(
+            CustomPacketPayload.Type<T> type,
+            ServerPlayNetworking.PlayPayloadHandler<T> handler,
+            Operation<Boolean> original) {
+        if (!TryThrowItemPacket.ID.equals(type)) {
+            return original.call(type, handler);
         }
-        if (!player.getMainHandItem().is(org.agmas.noellesroles.init.ModItems.THROWING_KNIFE)) {
-            return;
-        }
-        if (player.getCooldowns().isOnCooldown(org.agmas.noellesroles.init.ModItems.THROWING_KNIFE)) {
-            ci.cancel();
-            return;
-        }
-        PENDING_THROW.set(Boolean.TRUE);
-    }
-
-    @Inject(method = "lambda$registerPackets$28", at = @At("RETURN"))
-    private static void fengliang$startSharedCooldown(
-            TryThrowItemPacket payload,
-            ServerPlayNetworking.Context context,
-            CallbackInfo ci) {
-        if (!Boolean.TRUE.equals(PENDING_THROW.get())) {
-            return;
-        }
-        PENDING_THROW.remove();
-        ServerPlayer player = context.player();
-        if (player == null || !SilentHunterProvider.isSilentHunter(player)) {
-            return;
-        }
-        // 只有 SRE 的投掷处理真正写入 1 秒冷却时，才说明飞刀已经投出。
-        if (!player.getCooldowns().isOnCooldown(org.agmas.noellesroles.init.ModItems.THROWING_KNIFE)) {
-            return;
-        }
-        player.getCooldowns().addCooldown(
-                org.agmas.noellesroles.init.ModItems.THROWING_KNIFE,
-                SilentHunterProvider.KNIFE_COOLDOWN_TICKS);
-        player.connection.send(new ClientboundCooldownPacket(
-                org.agmas.noellesroles.init.ModItems.THROWING_KNIFE,
-                SilentHunterProvider.KNIFE_COOLDOWN_TICKS));
+        ServerPlayNetworking.PlayPayloadHandler<T> wrapped = (payload, context) -> {
+            ServerPlayer player = context.player();
+            if (player != null
+                    && SilentHunterProvider.isSilentHunter(player)
+                    && player.getMainHandItem().getItem() instanceof ThrowingKnife tk) {
+                if (player.getCooldowns().isOnCooldown(ModItems.THROWING_KNIFE)
+                        || player.getCooldowns().isOnCooldown(tk)) {
+                    return;
+                }
+                handler.receive(payload, context);
+                // 仅在 SRE 原生投掷逻辑真正投出并写入冷却后，统一覆盖为 8 秒共享冷却。
+                if (player.getCooldowns().isOnCooldown(tk)) {
+                    player.getCooldowns().addCooldown(
+                            ModItems.THROWING_KNIFE,
+                            SilentHunterProvider.KNIFE_COOLDOWN_TICKS);
+                    if (tk != ModItems.THROWING_KNIFE) {
+                        player.getCooldowns().addCooldown(
+                                tk,
+                                SilentHunterProvider.KNIFE_COOLDOWN_TICKS);
+                    }
+                }
+                return;
+            }
+            handler.receive(payload, context);
+        };
+        return original.call(type, wrapped);
     }
 }

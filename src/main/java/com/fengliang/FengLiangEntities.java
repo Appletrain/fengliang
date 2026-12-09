@@ -65,12 +65,13 @@ public final class FengLiangEntities {
                     .sized(0.6F, 0.5F)
                     .clientTrackingRange(10)
                     .updateInterval(10)
+                    .noSave()
                     .build("growing_mushroom"));
 
     public static final ResourceLocation SPORE_BOMB_ID =
             ResourceLocation.fromNamespaceAndPath("noellesroles", "spore_bomb");
 
-    /** 孢子菇：可抛出 / 布置的一次性爆弹。 */
+    /** 孢子菇：可布置的一次性爆弹（不落盘存档，防止未加载区块跨局残留）。 */
     public static final EntityType<SporeBombEntity> SPORE_BOMB = Registry.register(
             BuiltInRegistries.ENTITY_TYPE,
             SPORE_BOMB_ID,
@@ -78,6 +79,7 @@ public final class FengLiangEntities {
                     .sized(0.4F, 0.4F)
                     .clientTrackingRange(6)
                     .updateInterval(2)
+                    .noSave()
                     .build("spore_bomb"));
 
     private FengLiangEntities() {

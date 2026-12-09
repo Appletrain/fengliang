@@ -1,5 +1,17 @@
 package com.fengliang;
 
+import io.wifi.starrailexpress.content.block.CargoBoxBlock;
+import io.wifi.starrailexpress.content.block.DoorPartBlock;
+import io.wifi.starrailexpress.content.block.EntityInteractionPanelBlock;
+import io.wifi.starrailexpress.content.block.MinigameQuestPanelBlock;
+import io.wifi.starrailexpress.content.block.MountableBlock;
+import io.wifi.starrailexpress.content.block.PlatterBlock;
+import io.wifi.starrailexpress.content.block.SecurityMonitorBlock;
+import io.wifi.starrailexpress.content.block.TMMButtonBlock;
+import io.wifi.starrailexpress.content.block.ToggleableFacingLightBlock;
+import io.wifi.starrailexpress.content.block.ToiletBlock;
+import io.wifi.starrailexpress.content.block.TrimmedBedBlock;
+import io.wifi.starrailexpress.content.block.VentHatchBlock;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -12,24 +24,20 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.ButtonBlock;
+import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.FenceGateBlock;
+import net.minecraft.world.level.block.LeverBlock;
+import net.minecraft.world.level.block.TrapDoorBlock;
 import net.minecraft.world.phys.Vec3;
+import org.agmas.noellesroles.content.block.scene.TrashCanBlock;
 
 /**
  * 「蘑菇孢子 / 孢子菇」右键种植的统一入口。
  *
- * <p>用户 2026-12-02 口径：
- * <ul>
- *   <li>两种物品都<b>右键种在任何实体物块上</b>（不限材质、不限原版方块）；</li>
- *   <li>每人分开限 3 株（见 {@link MushroomPlantTracker}）；</li>
- *   <li><b>冒险模式也要能种</b>。</li>
- * </ul>
- *
- * <p>为什么冒险模式要单独接一层：正常模式走物品自己的 {@code useOn}（原版
- * {@code ServerPlayerGameMode.useItemOn} 会在 {@code useWithoutItem} 之后调用它），
- * 但冒险模式下原版不允许玩家「使用物品改变方块」，这次右键到不了物品层。
- * 这里用 Fabric 的 {@link UseBlockCallback} 在 {@code interactBlock} 的 HEAD 先接住，
- * <b>只在 {@code abilities.mayBuild == false}（即冒险 / 受限模式）时接管</b>：
- * 正常模式下回调直接 PASS，仍走物品 {@code useOn}，两条路互斥、不会种两株。
+ * <p>校验下方实心支撑避免悬空/贴天花板种植、校验 {@code addFreshEntity} 返回值防止失败扣名额与物品，
+ * 并在冒险模式回调里放行门/按钮/拉杆/托盘交互与同步客户端返回结果。
  */
 public final class MushroomPlanting {
 
@@ -38,38 +46,57 @@ public final class MushroomPlanting {
 
     public static void register() {
         UseBlockCallback.EVENT.register((player, level, hand, hitResult) -> {
-            if (hand != InteractionHand.MAIN_HAND || level.isClientSide) {
+            if (hand != InteractionHand.MAIN_HAND) {
                 return InteractionResult.PASS;
             }
-            // 只有「不能建造」的模式（冒险）才需要在这里接管；创造 / 生存交给物品的 useOn。
             if (player.getAbilities().mayBuild || player.isSpectator()) {
                 return InteractionResult.PASS;
             }
             ItemStack stack = player.getItemInHand(hand);
-            if (stack.is(MushroomItems.SPORE)) {
-                return plant(level, player, stack,
-                        hitResult.getBlockPos(), hitResult.getDirection(), true);
+            boolean isSpore = stack.is(MushroomItems.SPORE);
+            boolean isBomb = !isSpore && stack.is(MushroomItems.SPORE_BOMB);
+            if (!isSpore && !isBomb) {
+                return InteractionResult.PASS;
             }
-            if (stack.is(MushroomItems.SPORE_BOMB)) {
-                return plant(level, player, stack,
-                        hitResult.getBlockPos(), hitResult.getDirection(), false);
+            // 不拦截门、活板门、按钮、拉杆与托盘等可交互方块。
+            Block clickedBlock = level.getBlockState(hitResult.getBlockPos()).getBlock();
+            if (isInteractiveBlock(clickedBlock)) {
+                return InteractionResult.PASS;
             }
-            return InteractionResult.PASS;
+            if (level.isClientSide) {
+                return InteractionResult.SUCCESS;
+            }
+            return plant(level, player, stack, hitResult.getBlockPos(), hitResult.getDirection(), isSpore);
         });
     }
 
-    /**
-     * 种下一株蘑菇 / 埋下一朵孢子菇。
-     *
-     * @param spore true = 孢子（成长蘑菇），false = 孢子菇（棕蘑菇地雷）
-     */
+    private static boolean isInteractiveBlock(Block block) {
+        return block instanceof DoorBlock
+                || block instanceof DoorPartBlock
+                || block instanceof TrapDoorBlock
+                || block instanceof FenceGateBlock
+                || block instanceof ButtonBlock
+                || block instanceof TMMButtonBlock
+                || block instanceof LeverBlock
+                || block instanceof PlatterBlock
+                || block instanceof ToiletBlock
+                || block instanceof TrimmedBedBlock
+                || block instanceof MountableBlock
+                || block instanceof VentHatchBlock
+                || block instanceof SecurityMonitorBlock
+                || block instanceof CargoBoxBlock
+                || block instanceof ToggleableFacingLightBlock
+                || block instanceof EntityInteractionPanelBlock
+                || block instanceof MinigameQuestPanelBlock
+                || block instanceof TrashCanBlock;
+    }
+
     public static InteractionResult plant(Level level, Player player, ItemStack stack,
             BlockPos clicked, Direction face, boolean spore) {
         if (player == null || stack.isEmpty()) {
             return InteractionResult.PASS;
         }
         if (level.isClientSide) {
-            // 客户端只做预测，真正的实体由服务端生成。
             return InteractionResult.SUCCESS;
         }
 
@@ -89,15 +116,23 @@ public final class MushroomPlanting {
             return InteractionResult.CONSUME;
         }
 
+        boolean added;
         if (spore) {
             GrowingMushroomEntity mushroom = GrowingMushroomEntity.create(
                     level, target.getX() + 0.5, target.getY(), target.getZ() + 0.5, player);
-            level.addFreshEntity(mushroom);
-            MushroomPlantTracker.register(player, mushroom.getUUID(), category);
+            added = level.addFreshEntity(mushroom);
+            if (added) {
+                MushroomPlantTracker.register(player, mushroom.getUUID(), category);
+            }
         } else {
             SporeBombEntity mine = SporeBombEntity.plant(level, Vec3.atBottomCenterOf(target), player);
-            level.addFreshEntity(mine);
-            MushroomPlantTracker.register(player, mine.getUUID(), category);
+            added = level.addFreshEntity(mine);
+            if (added) {
+                MushroomPlantTracker.register(player, mine.getUUID(), category);
+            }
+        }
+        if (!added) {
+            return InteractionResult.FAIL;
         }
         level.playSound(null, target, SoundEvents.CROP_PLANTED, SoundSource.BLOCKS,
                 0.7F, spore ? 1.0F : 0.9F);
@@ -111,33 +146,35 @@ public final class MushroomPlanting {
     }
 
     /**
-     * 找落点：点击面相邻格 → 该方块上方 → 沿点击方向外推 2 格。
-     *
-     * <p>「可放置」的判据是<b>该格没有碰撞体积</b>（{@code getCollisionShape(...).isEmpty()}），
-     * 不区分原版方块与模组方块、也不要求 {@code canBeReplaced()} —— 空气、水、岩浆、雪层、
-     * 高草、蛛网、以及任何无碰撞的模组方块都能种；被点到的方块本身只要是个实体物块即可。
-     * 唯一被排除的是「这一格已经被实心方块占住」，此时沿点击方向继续外推。
+     * 找合法落点：目标格必须无碰撞体积且正下方存在实心方块支撑（禁止贴天花板或悬空种植）。
      */
     public static BlockPos resolvePlantPos(Level level, BlockPos clicked, Direction face) {
+        if (face == Direction.DOWN) {
+            return null;
+        }
         BlockPos primary = clicked.relative(face);
-        if (isEmptyAt(level, primary)) {
+        if (isValidPlantSpot(level, primary)) {
             return primary;
         }
         BlockPos above = clicked.above();
-        if (isEmptyAt(level, above)) {
+        if (isValidPlantSpot(level, above)) {
             return above;
         }
         BlockPos probe = primary;
         for (int i = 0; i < 2; i++) {
             probe = probe.relative(face);
-            if (isEmptyAt(level, probe)) {
+            if (isValidPlantSpot(level, probe)) {
                 return probe;
             }
         }
         return null;
     }
 
-    private static boolean isEmptyAt(Level level, BlockPos pos) {
-        return level.getBlockState(pos).getCollisionShape(level, pos).isEmpty();
+    private static boolean isValidPlantSpot(Level level, BlockPos pos) {
+        if (!level.getBlockState(pos).getCollisionShape(level, pos).isEmpty()) {
+            return false;
+        }
+        BlockPos below = pos.below();
+        return !level.getBlockState(below).getCollisionShape(level, below).isEmpty();
     }
 }

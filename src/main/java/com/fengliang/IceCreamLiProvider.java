@@ -11,6 +11,7 @@ import com.habitrain.core.api.role.v2.definition.RoleFactionProfile;
 import com.habitrain.core.api.role.v2.definition.RolePresentation;
 import com.habitrain.core.api.role.v2.definition.RoleSpawnProfile;
 import io.wifi.starrailexpress.api.SRERole.MoodType;
+import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.game.GameUtils;
 import io.wifi.starrailexpress.util.ShopEntry;
 import net.minecraft.network.chat.Component;
@@ -49,7 +50,6 @@ public final class IceCreamLiProvider {
                         .build())
                 .faction(RoleFactionProfile.builder().innocent().build())
                 .spawn(RoleSpawnProfile.builder()
-                        // 最大 1，80% 概率（8000/10000），无人数上下限。
                         .defaultMax(1)
                         .enableChance(8000)
                         .needPlayerCount(-1)
@@ -63,7 +63,7 @@ public final class IceCreamLiProvider {
                 .book(RoleBookContent.of(RoleBookPage.of(
                         Component.translatable("book.fengliang.ice_cream_li.title"),
                         Component.translatable("book.fengliang.ice_cream_li.body"))))
-                .maxSprintTime(200) // 正常体力；RoleDefinition.build() 要求 >= 0
+                .maxSprintTime(200)
                 .economy(RoleEconomyProfile.builder()
                         .live(() -> List.of(new IceCreamShopEntry(
                                 new ItemStack(ModItems.ICE_CREAM),
@@ -86,13 +86,19 @@ public final class IceCreamLiProvider {
 
         @Override
         public boolean onBuy(Player buyer) {
-            if (!(buyer instanceof ServerPlayer serverBuyer)) {
+            if (!(buyer instanceof ServerPlayer serverBuyer)
+                    || !serverBuyer.isAlive()
+                    || !GameUtils.isPlayerAliveAndSurvivalIgnoreShitSplit(serverBuyer)) {
+                return false;
+            }
+            SREGameWorldComponent game = SREGameWorldComponent.KEY.get(serverBuyer.level());
+            if (game == null || !game.isRunning()) {
                 return false;
             }
 
             ItemStack base = new ItemStack(ModItems.ICE_CREAM);
             for (ServerPlayer target : serverBuyer.serverLevel().players()) {
-                if (!GameUtils.isPlayerAliveAndSurvival(target)) {
+                if (!target.isAlive() || !GameUtils.isPlayerAliveAndSurvivalIgnoreShitSplit(target)) {
                     continue;
                 }
                 if (target.distanceToSqr(serverBuyer) > GIVE_RADIUS_SQR) {
@@ -102,6 +108,8 @@ public final class IceCreamLiProvider {
                 ItemStack give = base.copy();
                 if (!target.addItem(give)) {
                     target.drop(give, false);
+                } else {
+                    target.inventoryMenu.broadcastChanges();
                 }
             }
             return true;

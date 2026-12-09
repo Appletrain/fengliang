@@ -4,11 +4,8 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.ai.attributes.AttributeInstance;
-import net.minecraft.world.entity.ai.attributes.AttributeModifier;
-import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.inventory.CraftingContainer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.Enchantments;
@@ -19,48 +16,28 @@ import org.agmas.noellesroles.init.ModItems;
 import java.util.List;
 
 /**
- * 更好的 Dream 的装备状态维护（低频校正，不再每 tick 遍历全服玩家；
- * 避免依赖购买/狂暴生命周期的临时状态）。
+ * 更好的 Dream 的风暴重锤附魔维护。
  *
- * <ul>
- * <li><b>钻石剑</b>：仅更好的 Dream 且处于狂暴时，主手钻石剑获得 +5 攻击力（7 → 12），
- * 伤害仍走原版的蓄力曲线与暴击判定；离开该状态立即移除。</li>
- * <li><b>重锤</b>：仅更好的 Dream <b>自己</b>、且正处于狂暴时，其物品栏里的重锤才补上
- * 原版「风暴 I」；补上之后永久保留（狂暴结束不消失）。狂暴结束后再购买的、以及
- * 其他角色拿到的重锤都不会带附魔。附魔效果由
- * {@link com.fengliang.mixin.DreamMaceWindBurstMixin} 补触发。</li>
- * </ul>
+ * <p>钻石剑狂暴 +5 伤害已改为在 {@link com.fengliang.mixin.DreamDiamondSwordDamageMixin}
+ * 攻击瞬间按状态直接加算，避免属性修饰符轮询延迟与切武器串伤；
+ * 重锤则在激活狂暴或狂暴期间购买时即时补上原版「风暴 I」，并保留每 20 tick 低频兜底扫描
+ * （覆盖狂暴期间拾取的地上重锤、光标槽与合成栏）。补上后永久保留。
  */
 public final class BetterDreamGearTracker {
 
-    /** 狂暴钻石剑的攻击力修饰符 id。 */
-    private static final ResourceLocation SWORD_POWER_ID =
-            ResourceLocation.fromNamespaceAndPath(NunProvider.MOD_ID, "better_dream_sword_power");
-    /** 钻石剑基础 7 → 12 的差额。 */
-    private static final double SWORD_POWER_BONUS = 5.0D;
-    /** 装备状态校正间隔（tick）：每 0.25 秒一次，不再每 tick 遍历全服玩家。 */
-    private static final int GEAR_CHECK_INTERVAL_TICKS = 5;
-    /** 物品栏补附魔的扫描间隔（tick）：每 1 秒一次。 */
+    /** 物品栏兜底补附魔扫描间隔（tick）：每 1 秒一次。 */
     private static final int INVENTORY_SCAN_INTERVAL_TICKS = 20;
-
-    private static final AttributeModifier SWORD_POWER = new AttributeModifier(
-            SWORD_POWER_ID, SWORD_POWER_BONUS, AttributeModifier.Operation.ADD_VALUE);
 
     private BetterDreamGearTracker() {
     }
 
     public static void register() {
         ServerTickEvents.END_SERVER_TICK.register(server -> {
-            int tick = server.getTickCount();
-            if (tick % GEAR_CHECK_INTERVAL_TICKS != 0) {
+            if (server.getTickCount() % INVENTORY_SCAN_INTERVAL_TICKS != 0) {
                 return;
             }
-            boolean scanInventory = tick % INVENTORY_SCAN_INTERVAL_TICKS == 0;
             for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-                updateSwordPower(player);
-                // 风暴重锤只属于“正在狂暴的更好的 Dream 本人”，其他人、其他时间都不处理。
-                if (scanInventory
-                        && BetterDreamProvider.isBetterDream(player)
+                if (BetterDreamProvider.isBetterDream(player)
                         && DreamPlayerComponent.isBerserk(player)) {
                     ensureMaceWindBurst(player);
                 }
@@ -68,46 +45,44 @@ public final class BetterDreamGearTracker {
         });
     }
 
-    // ── 钻石剑：狂暴加成 ────────────────────────────────────────
-
-    private static void updateSwordPower(ServerPlayer player) {
-        AttributeInstance attack = player.getAttribute(Attributes.ATTACK_DAMAGE);
-        if (attack == null) {
-            return;
-        }
-        boolean wanted = BetterDreamProvider.isBetterDream(player)
-                && DreamPlayerComponent.isBerserk(player)
-                && player.getMainHandItem().is(ModItems.DREAM_DIAMOND_SWORD);
-        boolean present = attack.hasModifier(SWORD_POWER_ID);
-        if (wanted && !present) {
-            attack.addTransientModifier(SWORD_POWER);
-        } else if (!wanted && present) {
-            attack.removeModifier(SWORD_POWER_ID);
-        }
-    }
-
-    // ── 重锤：狂暴期间获得的风暴 I（补上后永久保留） ────────────
-
-    private static void ensureMaceWindBurst(ServerPlayer player) {
+    /**
+     * 扫描更好的 Dream 的背包、装备、副手、合成栏与光标槽，将所有重锤补上「风暴 I」。
+     */
+    public static void ensureMaceWindBurst(ServerPlayer player) {
         boolean changed = false;
         var inventory = player.getInventory();
         for (List<ItemStack> compartment : List.of(inventory.items, inventory.armor, inventory.offhand)) {
             for (ItemStack stack : compartment) {
-                if (stack.isEmpty() || !stack.is(ModItems.DREAM_MACE)) {
-                    continue;
+                if (!stack.isEmpty() && stack.is(ModItems.DREAM_MACE)) {
+                    changed |= applyWindBurst(player, stack);
                 }
+            }
+        }
+        CraftingContainer craftSlots = player.inventoryMenu.getCraftSlots();
+        for (int i = 0; i < craftSlots.getContainerSize(); i++) {
+            ItemStack stack = craftSlots.getItem(i);
+            if (!stack.isEmpty() && stack.is(ModItems.DREAM_MACE)) {
                 changed |= applyWindBurst(player, stack);
+            }
+        }
+        if (player.containerMenu != null) {
+            ItemStack carried = player.containerMenu.getCarried();
+            if (!carried.isEmpty() && carried.is(ModItems.DREAM_MACE)) {
+                changed |= applyWindBurst(player, carried);
             }
         }
         if (changed) {
             player.inventoryMenu.broadcastChanges();
+            if (player.containerMenu != null && player.containerMenu != player.inventoryMenu) {
+                player.containerMenu.broadcastChanges();
+            }
         }
     }
 
     /**
      * @return 是否真的写入了附魔（用于决定是否需要同步背包）
      */
-    private static boolean applyWindBurst(ServerPlayer player, ItemStack stack) {
+    public static boolean applyWindBurst(ServerPlayer player, ItemStack stack) {
         Holder<Enchantment> windBurst = windBurst(player);
         if (windBurst == null) {
             return false;
@@ -123,13 +98,9 @@ public final class BetterDreamGearTracker {
     }
 
     private static Holder<Enchantment> windBurst(ServerPlayer player) {
-        try {
-            return player.level().registryAccess()
-                    .registryOrThrow(Registries.ENCHANTMENT)
-                    .getHolderOrThrow(Enchantments.WIND_BURST);
-        } catch (RuntimeException ignored) {
-            // 数据包未加载风暴附魔时不处理，避免影响主流程。
-            return null;
-        }
+        return player.level().registryAccess()
+                .registry(Registries.ENCHANTMENT)
+                .flatMap(registry -> registry.getHolder(Enchantments.WIND_BURST))
+                .orElse(null);
     }
 }

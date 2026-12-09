@@ -3,6 +3,8 @@ package com.fengliang;
 import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
 import io.wifi.starrailexpress.event.OnGameEnd;
 import io.wifi.starrailexpress.event.OnGameStarted;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -24,7 +26,6 @@ import java.util.concurrent.ConcurrentHashMap;
  *   <li>额外获得该任务金币收益的 20%</li>
  *   <li>获得缓慢 III，持续 3 秒 × 本局完成次数</li>
  * </ul>
- * 全局随机、所有玩家可获取；使用 SRE 原生 SREModifier 系统。
  */
 public final class AlcoholismModifier {
 
@@ -33,12 +34,12 @@ public final class AlcoholismModifier {
 
     public static final SREModifier ALCOHOLISM = HMLModifiers.registerModifier(new SREModifier(
             ID,
-            0xFFFFFF, // 纯白色
+            0xFFFFFF,
             null,
             null,
             false,
             false))
-            .setDefaultEnableChance(3000) // 30%
+            .setDefaultEnableChance(3000)
             .setDefaultMax(1)
             .setDefaultEnableNeededPlayerCount(6);
 
@@ -53,20 +54,34 @@ public final class AlcoholismModifier {
 
     public static void register() {
         ModifierAssigned.EVENT.register((player, modifier) -> {
-            if (modifier == ALCOHOLISM) {
+            if (player != null && modifier == ALCOHOLISM) {
                 DRINK_COUNTS.put(player.getUUID(), 0);
+                BALANCE_BEFORE.remove(player.getUUID());
             }
         });
-        OnGameStarted.EVENT.register(level -> DRINK_COUNTS.clear());
-        OnGameEnd.EVENT.register((level, game) -> DRINK_COUNTS.clear());
+        OnGameStarted.EVENT.register(level -> clearAll());
+        OnGameEnd.EVENT.register((level, game) -> clearAll());
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            UUID id = handler.player.getUUID();
+            DRINK_COUNTS.remove(id);
+            BALANCE_BEFORE.remove(id);
+        });
+        ServerLifecycleEvents.SERVER_STOPPING.register(server -> clearAll());
+    }
+
+    private static void clearAll() {
+        DRINK_COUNTS.clear();
+        BALANCE_BEFORE.clear();
     }
 
     public static void onDrinkTaskStart(ServerPlayer player) {
         if (!hasModifier(player)) {
             return;
         }
-        SREPlayerShopComponent shop = SREPlayerShopComponent.KEY.get(player);
-        BALANCE_BEFORE.put(player.getUUID(), shop.balance);
+        SREPlayerShopComponent shop = SREPlayerShopComponent.KEY.getNullable(player);
+        if (shop != null) {
+            BALANCE_BEFORE.put(player.getUUID(), shop.balance);
+        }
     }
 
     public static void onDrinkTaskEnd(ServerPlayer player) {
@@ -75,10 +90,12 @@ public final class AlcoholismModifier {
             return;
         }
 
-        SREPlayerShopComponent shop = SREPlayerShopComponent.KEY.get(player);
-        int gain = shop.balance - before;
-        if (gain > 0) {
-            shop.addToBalance(Math.round(gain * 0.20F));
+        SREPlayerShopComponent shop = SREPlayerShopComponent.KEY.getNullable(player);
+        if (shop != null) {
+            int gain = shop.balance - before;
+            if (gain > 0) {
+                shop.addToBalance(Math.round(gain * 0.20F));
+            }
         }
 
         int count = DRINK_COUNTS.merge(player.getUUID(), 1, Integer::sum);

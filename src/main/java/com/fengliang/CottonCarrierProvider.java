@@ -2,6 +2,10 @@ package com.fengliang;
 
 import com.habitrain.core.api.role.v2.RoleExtensionRegistrar;
 import com.habitrain.core.api.role.v2.RoleKey;
+import com.habitrain.core.api.role.v2.behavior.RoleHookContext;
+import com.habitrain.core.api.role.v2.behavior.RoleHooks;
+import com.habitrain.core.api.role.v2.behavior.RoleLifecycleHooks;
+import com.habitrain.core.api.role.v2.behavior.RoleScope;
 import com.habitrain.core.api.role.v2.book.RoleBookContent;
 import com.habitrain.core.api.role.v2.book.RoleBookPage;
 import com.habitrain.core.api.role.v2.definition.RoleCompatibilityProfile;
@@ -10,6 +14,7 @@ import com.habitrain.core.api.role.v2.definition.RoleEconomyProfile;
 import com.habitrain.core.api.role.v2.definition.RoleFactionProfile;
 import com.habitrain.core.api.role.v2.definition.RolePresentation;
 import com.habitrain.core.api.role.v2.definition.RoleSpawnProfile;
+import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.api.SRERole.MoodType;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
@@ -19,13 +24,17 @@ import io.wifi.starrailexpress.event.OnGameStarted;
 import io.wifi.starrailexpress.game.GameUtils;
 import io.wifi.starrailexpress.util.ShopEntry;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.damagesource.DamageSource;
@@ -38,23 +47,21 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.EntityHitResult;
+import org.agmas.noellesroles.init.ModEffects;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 棉花搬运工（平民阵营）。
  *
- * <p>被动：每次实际受到伤害获得速度 I 持续 10 秒；若已有速度则提升一级，最高速度 V，
- * 每次获得都刷新 10 秒持续时间。吃下熟鸡肉或西瓜片走同一套叠加规则。
- * 持续蹲下每 5 秒获得 1 个棉花（原版白色染料），中途站起 / 松开潜行会重置计时。
- * 手持棉花对其他玩家右键，消耗 1 个棉花并让对方获得 1 金币。
- *
- * <p>蹲下计时按 {@code ServerTickEvents.END_SERVER_TICK} 每 20 tick 检查一次，不每 tick 遍历；
- * 只在本职业、局内存活的非创造 / 非旁观玩家身上生效。
+ * <p>被动：每次实际受到伤害或吃下熟鸡肉/西瓜片获得速度 +1 级（最高 V 级），刷新 10 秒。
+ * 连续蹲下满 5 秒（每 tick 校验连续潜行，松开 1 tick 即重置）获得 1 个棉花（白色染料）；
+ * 手持棉花对其他存活玩家右键交付，令对方 +1 金币。
  */
 public final class CottonCarrierProvider {
 
@@ -67,14 +74,14 @@ public final class CottonCarrierProvider {
     private static final int SPEED_TICKS = 10 * 20;
     /** 速度上限：速度 V（amplifier 4）。 */
     private static final int MAX_SPEED_LEVEL = 5;
-    /** 蹲下产棉花所需累计时间：5 秒。 */
+    /** 连续蹲下产棉花所需时间：5 秒（100 tick）。 */
     private static final int CROUCH_REQUIRED_TICKS = 5 * 20;
-    /** 蹲下检查间隔：每 20 tick（1 秒）一次，避免每 tick 遍历全服。 */
-    private static final int CHECK_INTERVAL_TICKS = 20;
+    /** 兜底扫描间隔（捕获管理员指令直接赋职业的情况）。 */
+    private static final int DISCOVERY_INTERVAL_TICKS = 20;
 
-    private static SRERole carrierRole;
-
-    /** 玩家 UUID -> 已连续蹲下的 tick 数；松开或失去资格时移除。 */
+    /** 当前对局中拥有棉花搬运工身份的在线玩家 UUID（仅 O(1) 遍历）。 */
+    private static final Set<UUID> CARRIERS = ConcurrentHashMap.newKeySet();
+    /** 玩家 UUID -> 已连续蹲下的 tick 数；松开或失去资格时立即移除。 */
     private static final Map<UUID, Integer> CROUCH_TICKS = new ConcurrentHashMap<>();
 
     private CottonCarrierProvider() {
@@ -83,7 +90,7 @@ public final class CottonCarrierProvider {
     public static void register(RoleExtensionRegistrar registrar) {
         RoleDefinition definition = RoleDefinition.builder(KEY)
                 .presentation(RolePresentation.builder()
-                        .color(0xFFFFFFFF) // 棉花白
+                        .color(0xFFFFFFFF)
                         .moodType(MoodType.REAL)
                         .nameKey("role.fengliang.cotton_carrier")
                         .descriptionKey("role.fengliang.cotton_carrier.description")
@@ -93,8 +100,7 @@ public final class CottonCarrierProvider {
                 .faction(RoleFactionProfile.builder().innocent().build())
                 .spawn(RoleSpawnProfile.builder()
                         .defaultMax(1)
-                        .enableChance(8000) // 80%，与其他自定义平民角色一致
-                        // 不设人数门槛，与其余附属包角色保持一致。
+                        .enableChance(8000)
                         .needPlayerCount(-1)
                         .maxPlayerCount(-1)
                         .build())
@@ -103,8 +109,6 @@ public final class CottonCarrierProvider {
                         .canSeeCoin()
                         .occupiedRoleCount(1)
                         .build())
-                // 用户确认：商店新增「非常美味的炸鸡（熟鸡肉）」「瓦特灭冷（西瓜片）」各 100 金币。
-                // 该角色原本没有 economy，平民 fallback 为空列表，因此这里是完整商店（不覆盖任何既有条目）。
                 .economy(RoleEconomyProfile.builder()
                         .live(CottonCarrierProvider::shopEntries)
                         .build())
@@ -114,22 +118,48 @@ public final class CottonCarrierProvider {
                 .maxSprintTime(200)
                 .build();
 
-        carrierRole = RoleRuntimeFix.track(registrar.add(definition));
+        RoleRuntimeFix.track(registrar.add(definition));
+
+        registrar.hooks(KEY, RoleScope.HOLDER, RoleHooks.builder()
+                .lifecycle(new RoleLifecycleHooks() {
+                    @Override
+                    public void onAssigned(ServerPlayer player, RoleHookContext ctx) {
+                        CARRIERS.add(player.getUUID());
+                        CROUCH_TICKS.remove(player.getUUID());
+                    }
+
+                    @Override
+                    public void onLost(ServerPlayer player, RoleHookContext ctx) {
+                        UUID id = player.getUUID();
+                        CARRIERS.remove(id);
+                        CROUCH_TICKS.remove(id);
+                    }
+
+                    @Override
+                    public void onGameEnd(net.minecraft.server.level.ServerLevel level, RoleHookContext ctx) {
+                        clearRoundState();
+                    }
+                })
+                .build());
 
         ServerLivingEntityEvents.AFTER_DAMAGE.register(CottonCarrierProvider::onDamage);
         UseEntityCallback.EVENT.register(CottonCarrierProvider::onUseEntity);
         ServerTickEvents.END_SERVER_TICK.register(CottonCarrierProvider::onServerTick);
         OnGameStarted.EVENT.register(level -> CROUCH_TICKS.clear());
-        OnGameEnd.EVENT.register((level, game) -> CROUCH_TICKS.clear());
+        OnGameEnd.EVENT.register((level, game) -> clearRoundState());
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            UUID id = handler.player.getUUID();
+            CARRIERS.remove(id);
+            CROUCH_TICKS.remove(id);
+        });
+        ServerLifecycleEvents.SERVER_STOPPING.register(server -> clearRoundState());
     }
 
-    /**
-     * 棉花搬运工的商店：两样食物，各 100 金币、每次 1 个。
-     *
-     * <p>用 {@code live} 供应，避免物品注册顺序问题（与胆小鬼镇静试剂一致）。
-     * 两者吃的都是原版熟鸡肉 / 西瓜片，因此吃下后照旧走本角色的「叠速度」被动：
-     * 速度 I → II → III → IV → V，最高 V 级、每次刷新 10 秒。
-     */
+    private static void clearRoundState() {
+        CARRIERS.clear();
+        CROUCH_TICKS.clear();
+    }
+
     public static List<ShopEntry> shopEntries() {
         List<ShopEntry> entries = new ArrayList<>();
         entries.add(new ShopEntry(
@@ -141,7 +171,6 @@ public final class CottonCarrierProvider {
         return entries;
     }
 
-    /** 给商店展示用的物品叠自定义显示名（物品本身不变，仍是熟鸡肉 / 西瓜片）。 */
     private static ItemStack named(ItemStack stack, String translationKey) {
         stack.set(DataComponents.CUSTOM_NAME, Component.translatable(translationKey));
         return stack;
@@ -156,7 +185,6 @@ public final class CottonCarrierProvider {
 
     private static void onDamage(LivingEntity entity, DamageSource source, float baseDamage,
             float damage, boolean blocked) {
-        // blocked / 0 伤害（无敌帧、被格挡）不算一次受伤。
         if (blocked || damage <= 0.0F) {
             return;
         }
@@ -166,23 +194,38 @@ public final class CottonCarrierProvider {
     }
 
     private static void onServerTick(MinecraftServer server) {
-        if (server.getTickCount() % CHECK_INTERVAL_TICKS != 0) {
+        // 每秒兜底补登一次（兼容管理员命令动态赋职），平时只遍历 CARRIERS（O(1)）。
+        if (server.getTickCount() % DISCOVERY_INTERVAL_TICKS == 0) {
+            for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+                if (isActive(player)) {
+                    CARRIERS.add(player.getUUID());
+                }
+            }
+        }
+        if (CARRIERS.isEmpty()) {
             return;
         }
-        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            UUID id = player.getUUID();
-            if (!isActive(player) || !player.isShiftKeyDown()) {
-                CROUCH_TICKS.remove(id); // 松开潜行即重置
+        for (UUID id : CARRIERS) {
+            ServerPlayer player = server.getPlayerList().getPlayer(id);
+            if (player == null || !isActive(player)) {
+                CARRIERS.remove(id);
+                CROUCH_TICKS.remove(id);
                 continue;
             }
-            int ticks = CROUCH_TICKS.merge(id, CHECK_INTERVAL_TICKS, Integer::sum);
+            if (!player.isShiftKeyDown()) {
+                CROUCH_TICKS.remove(id);
+                continue;
+            }
+            int ticks = CROUCH_TICKS.merge(id, 1, Integer::sum);
             if (ticks < CROUCH_REQUIRED_TICKS) {
                 continue;
             }
             CROUCH_TICKS.remove(id);
             ItemStack cotton = new ItemStack(Items.WHITE_DYE);
             if (!player.getInventory().add(cotton)) {
-                player.drop(cotton, false); // 背包满时掉在脚边，不凭空消失
+                player.drop(cotton, false);
+            } else {
+                player.inventoryMenu.broadcastChanges();
             }
         }
     }
@@ -200,17 +243,33 @@ public final class CottonCarrierProvider {
         if (!isActive(actor) || !GameUtils.isPlayerAliveAndSurvival(target)) {
             return InteractionResult.PASS;
         }
+        if (actor.hasEffect(ModEffects.SAFE_TIME)
+                || actor.hasEffect(ModEffects.USED_BANED)
+                || target.hasEffect(ModEffects.SAFE_TIME)) {
+            return InteractionResult.PASS;
+        }
         ItemStack held = actor.getItemInHand(hand);
         if (!held.is(Items.WHITE_DYE)) {
             return InteractionResult.PASS;
         }
+        SREPlayerShopComponent targetShop = SREPlayerShopComponent.KEY.getNullable(target);
+        if (targetShop == null) {
+            return InteractionResult.PASS;
+        }
 
-        held.shrink(1); // 一个棉花换一次 1 金币
-        SREPlayerShopComponent.KEY.get(target).addToBalance(1);
+        held.shrink(1);
+        actor.inventoryMenu.broadcastChanges();
+        targetShop.addToBalance(1);
+
+        actor.level().playSound(null, target.getX(), target.getY(), target.getZ(),
+                SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.4F, 1.3F);
+        actor.displayClientMessage(Component.translatable(
+                "message.fengliang.cotton_carrier.gave_cotton", target.getDisplayName()), true);
+        target.displayClientMessage(Component.translatable(
+                "message.fengliang.cotton_carrier.received_cotton"), true);
         return InteractionResult.SUCCESS;
     }
 
-    /** 当前速度等级 +1，上限速度 V；每次都刷新 10 秒持续时间。 */
     private static void grantSpeed(ServerPlayer player) {
         MobEffectInstance current = player.getEffect(MobEffects.MOVEMENT_SPEED);
         int currentLevel = current == null ? 0 : current.getAmplifier() + 1;
@@ -220,10 +279,14 @@ public final class CottonCarrierProvider {
     }
 
     private static boolean isActive(ServerPlayer player) {
-        if (carrierRole == null || !GameUtils.isPlayerAliveAndSurvival(player)) {
+        if (SRE.isLobby || !GameUtils.isPlayerAliveAndSurvival(player)) {
             return false;
         }
         SREGameWorldComponent game = SREGameWorldComponent.KEY.get(player.level());
-        return game != null && game.isRole(player, carrierRole);
+        if (game == null || !game.isRunning()) {
+            return false;
+        }
+        SRERole role = game.getRole(player);
+        return role != null && ID.equals(role.getIdentifier());
     }
 }

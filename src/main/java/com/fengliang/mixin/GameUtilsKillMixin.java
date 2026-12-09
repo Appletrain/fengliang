@@ -1,8 +1,12 @@
 package com.fengliang.mixin;
 
+import com.fengliang.CowardGunCooldown;
 import com.fengliang.PerformerServerHooks;
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import io.wifi.starrailexpress.game.GameUtils;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.player.Player;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -10,16 +14,11 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * 录制期兜底：球棒左键击杀的补记。
- *
- * <p>上游把 {@code Player.attack} 整个包进了 {@code @WrapMethod}，球棒命中时
- * 那一层直接 {@code killPlayer(BAT)} 并提前返回，原方法体不执行 ——
- * 所以挂在 {@code Player.attack} HEAD 的 {@code recordAttack()} 收不到这次攻击。
- * 这里改从击杀结算入口收口：只要击杀者是正在录制的表演者、死因是 BAT、
- * 主手确实拿着球棒，就补记一条 ATTACK（同 tick 去重）。
- *
- * <p>用 4 参重载是因为 {@code ServerPlayerEntityMixin} 的球棒分支调用的就是它；
- * 5 参重载最终也会转到 4 参，重复触发由去重挡住。
+ * {@link GameUtils} 通用钩子：
+ * <ul>
+ *   <li>表演者录制期球棒左键击杀补记（4 参重载与 5 参重载统一在同 tick 去重）；</li>
+ *   <li>豁免 {@code addItemCooldowns}（开局 30s 安全期全员物品锁），避免被胆小鬼枪冷却 ×0.5 误减半。</li>
+ * </ul>
  */
 @Mixin(GameUtils.class)
 public abstract class GameUtilsKillMixin {
@@ -32,5 +31,16 @@ public abstract class GameUtilsKillMixin {
     private static void fengliang$recordBatKill(Player victim, boolean showDeathMessage,
             Player killer, ResourceLocation deathReason, CallbackInfo ci) {
         PerformerServerHooks.recordBatKill(killer, deathReason);
+    }
+
+    @WrapMethod(method = "addItemCooldowns(Lnet/minecraft/server/level/ServerLevel;I)V")
+    private static void fengliang$exemptSafeTimeItemCooldowns(ServerLevel level, int cooldown,
+            Operation<Void> original) {
+        CowardGunCooldown.pushExempt();
+        try {
+            original.call(level, cooldown);
+        } finally {
+            CowardGunCooldown.popExempt();
+        }
     }
 }

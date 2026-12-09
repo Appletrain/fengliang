@@ -12,8 +12,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import java.util.List;
 
 /**
- * 更好的 Dream 使用自定义 RoleFactory，v2 的 economy 不会落到 ManagedSRERole 上；
- * 这里直接按角色 ID 返回完整商店，避免落到默认杀手商店。
+ * 「更好的 Dream」商店的兜底入口。
+ *
+ * <p>{@link BetterDreamProvider} 自己已经用自定义 RoleFactory + {@code getShopEntries()}
+ * 覆写返回完整商店，正常路径不经过这里。这条注入只处理一种退化情形：
+ * 上游 v2 的 economy 走 {@code ShopContent} 的角色 ID 查表，一旦没落到
+ * {@code ManagedSRERole} 上，玩家就会看到<b>默认杀手商店</b>（无法购买 Dream 专属道具）。
+ * 这里按角色 ID 直接返回同一份 {@code shopEntries()}，两处取值同源，重复命中也不会不一致。
  */
 @Mixin(ShopContent.class)
 public abstract class BetterDreamShopMixin {

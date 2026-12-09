@@ -17,21 +17,21 @@ import java.util.List;
  */
 public final class IceCreamEffects {
 
-    private record Choice(Holder<MobEffect> effect, int durationTicks, String zhName) {
+    private record Choice(Holder<MobEffect> effect, int durationTicks) {
     }
 
     private static final List<Choice> EFFECTS = List.of(
-            new Choice(MobEffects.MOVEMENT_SPEED, 30 * 20, "速度"),
-            new Choice(MobEffects.DIG_SPEED, 3 * 60 * 20, "急迫"),
-            new Choice(MobEffects.MOVEMENT_SLOWDOWN, 15 * 20, "缓慢"),
-            new Choice(MobEffects.DIG_SLOWDOWN, 30 * 20, "挖掘疲劳"),
-            new Choice(MobEffects.CONFUSION, 10 * 20, "反胃"),
-            new Choice(MobEffects.INVISIBILITY, 10 * 20, "隐身"),
-            new Choice(MobEffects.BLINDNESS, 5 * 20, "失明"),
-            new Choice(MobEffects.NIGHT_VISION, 10 * 20, "夜视"),
-            new Choice(MobEffects.GLOWING, 10 * 20, "发光"),
-            new Choice(MobEffects.SLOW_FALLING, 60 * 20, "缓降"),
-            new Choice(MobEffects.DARKNESS, 5 * 20, "黑暗"));
+            new Choice(MobEffects.MOVEMENT_SPEED, 30 * 20),
+            new Choice(MobEffects.DIG_SPEED, 3 * 60 * 20),
+            new Choice(MobEffects.MOVEMENT_SLOWDOWN, 15 * 20),
+            new Choice(MobEffects.DIG_SLOWDOWN, 30 * 20),
+            new Choice(MobEffects.CONFUSION, 10 * 20),
+            new Choice(MobEffects.INVISIBILITY, 10 * 20),
+            new Choice(MobEffects.BLINDNESS, 5 * 20),
+            new Choice(MobEffects.NIGHT_VISION, 10 * 20),
+            new Choice(MobEffects.GLOWING, 10 * 20),
+            new Choice(MobEffects.SLOW_FALLING, 60 * 20),
+            new Choice(MobEffects.DARKNESS, 5 * 20));
 
     private IceCreamEffects() {
     }
@@ -46,7 +46,8 @@ public final class IceCreamEffects {
                 true,
                 true));
         player.displayClientMessage(
-                Component.literal("你获得了" + choice.zhName() + "效果"),
+                Component.translatable("message.fengliang.ice_cream.effect",
+                        choice.effect().value().getDisplayName()),
                 true);
     }
 }

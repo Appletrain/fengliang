@@ -1,27 +1,30 @@
 package com.fengliang.client;
 
+import com.fengliang.NunProvider;
+import io.wifi.starrailexpress.api.RolePassive;
+import io.wifi.starrailexpress.api.RoleSkill;
+import io.wifi.starrailexpress.api.SRERole;
+import io.wifi.starrailexpress.client.SREClient;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 
 /**
- * 修女右下角「正在为 XXX 祷告」。
+ * 修女右下角「正在为 XXX 祷告」（仅对局运行中、本地玩家仍为修女且存活时显示）。
  *
- * <p>用户 2026-12-02 选定：修女自己常驻显示当前祷告对象。
- * 位置与 {@link RollerSkaterHud} / {@link MushroomGrowerHud} 同口径
- * （默认字体 + 阴影、右边缘距屏幕右 6px、文字底边距屏幕底 20px）。
- *
- * <p>只依赖服务端下发的目标名（{@link NunClientState}），客户端不做任何推断；
- * 目标名一变（施放 / 结束 / 死亡）HUD 立即跟随。
+ * <p>锚定在上游 {@code UnifiedSkillHud} 上方（避免与「祷告 就绪/冷却」行重叠），
+ * 并在本地玩家失去修女身份或对局结束时立即清理 {@link NunClientState}，防止换角后文字残留。
  */
 public final class NunHud {
 
-    /** 上游 {@code UnifiedSkillHud.TEXT}：正文米白。 */
     private static final int COLOR_TEXT = 0xFFFFF4DC;
-
-    private static final int RIGHT_MARGIN = 6;
-    private static final int BOTTOM_MARGIN = 20;
+    /** 与上游 UnifiedSkillHud 右侧文字边缘对齐（外边距 6px + 内边距 5px）。 */
+    private static final int RIGHT_MARGIN = 11;
+    private static final int BASE_BOTTOM_MARGIN = 20;
+    private static final int SKILL_ROW_HEIGHT = 13;
+    private static final int SKILL_PANEL_PAD = 5;
+    private static final int SKILL_PANEL_GAP = 4;
 
     private NunHud() {
     }
@@ -30,18 +33,49 @@ public final class NunHud {
         HudRenderCallback.EVENT.register((graphics, tickDelta) -> render(graphics));
     }
 
+    /**
+     * 纯逻辑辅助：根据当前角色在 {@code UnifiedSkillHud} 中可见的技能/被动行数计算安全底边距，
+     * 使「祷告中：XXX」紧贴技能面板上方显示而不发生垂直重叠。
+     */
+    public static int computeBottomMargin(int visibleSkillCount, int passiveCount) {
+        int rowCount = Math.max(0, visibleSkillCount) + (passiveCount > 0 ? 1 : 0);
+        if (rowCount <= 0) {
+            return BASE_BOTTOM_MARGIN;
+        }
+        int skillPanelHeight = rowCount * SKILL_ROW_HEIGHT + SKILL_PANEL_PAD * 2 + (passiveCount > 0 ? 2 : 0);
+        return BASE_BOTTOM_MARGIN + skillPanelHeight + SKILL_PANEL_GAP;
+    }
+
     private static void render(GuiGraphics graphics) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || mc.options.hideGui || mc.player.isSpectator()) {
+        if (mc.player == null || mc.options.hideGui) {
             return;
         }
-        if (!NunClientState.hasTarget()) {
+        if (SREClient.gameComponent == null || !SREClient.gameComponent.isRunning()) {
+            if (NunClientState.hasTarget()) {
+                NunClientState.reset();
+            }
             return;
         }
-        String line = Component.translatable(
-                "hud.fengliang.nun.praying", NunClientState.targetName()).getString();
+        SRERole role = SREClient.gameComponent.getRole(mc.player);
+        if (role == null || !NunProvider.NUN_ID.equals(role.identifier())) {
+            if (NunClientState.hasTarget()) {
+                NunClientState.reset();
+            }
+            return;
+        }
+        if (mc.player.isSpectator() || !NunClientState.hasTarget()) {
+            return;
+        }
+        int visibleSkills = (int) RoleSkill.getDefinitions(role).stream()
+                .filter(RoleSkill.Definition::showOnHud)
+                .count();
+        int passives = RolePassive.getDefinitions(role).size();
+        int bottomMargin = computeBottomMargin(visibleSkills, passives);
+
+        Component line = Component.translatable("hud.fengliang.nun.praying", NunClientState.targetName());
         int right = mc.getWindow().getGuiScaledWidth() - RIGHT_MARGIN;
-        int bottom = mc.getWindow().getGuiScaledHeight() - BOTTOM_MARGIN;
+        int bottom = mc.getWindow().getGuiScaledHeight() - bottomMargin;
         int y = bottom - mc.font.lineHeight;
         graphics.drawString(mc.font, line, right - mc.font.width(line), y, COLOR_TEXT, true);
     }

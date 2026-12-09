@@ -1,11 +1,11 @@
 package com.fengliang.client;
 
 import com.fengliang.CowardConstants;
+import com.fengliang.CowardGunCooldown;
 import com.fengliang.CowardPlayerComponent;
 import com.fengliang.CowardThreatSnapshot;
 import com.fengliang.FengLiangComponents;
 import com.fengliang.SedativePlayerComponent;
-import io.wifi.starrailexpress.index.tag.TMMItemTags;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.util.Mth;
@@ -13,11 +13,10 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * 胆小鬼客户端表现：FOV 双峰脉冲 + 持枪时相机抖动。
+ * 胆小鬼客户端表现：20Hz 推进的 FOV 双峰脉冲 + 全枪械持枪相机抖动。
  *
- * <p>服务端已经用 {@code ModEffects.TREMBLE} + WARDEN_HEARTBEAT 复刻了
- * 「更好的 Dream 狂暴恐吓」式的主抖动；这里补上参考源码里的 FOV / 相机层。
- * 威胁强度直接读 CCA 自动同步给本人的组件，不在客户端重复遍历实体。
+ * <p>脉冲进度仅在 {@link #tick(Minecraft)} 中以固定 20Hz 推进，
+ * {@link #getFovPulseMultiplier(float)} 为无副作用纯函数，彻底消除高刷下瞬间耗尽的问题。
  */
 public final class CowardClientEffects {
 
@@ -27,6 +26,7 @@ public final class CowardClientEffects {
     private static final double POSITION_SHAKE = 0.018D;
 
     private static boolean pulsing;
+    private static float prevPulseProgress;
     private static float pulseProgress;
     private static float currentNetPulse;
     private static boolean dangerActiveLastTick;
@@ -54,12 +54,22 @@ public final class CowardClientEffects {
         currentNetPulse = Mth.clamp(coward.getNetPulse(), 0.0F, 1.5F);
         int interval = Math.max(CowardConstants.MIN_PULSE_INTERVAL_TICKS,
                 coward.getPulseIntervalTicks());
+
+        if (pulsing) {
+            prevPulseProgress = pulseProgress;
+            pulseProgress += CowardConstants.FOV_PULSE_STEP_PER_TICK;
+            if (pulseProgress >= 1.0F) {
+                pulsing = false;
+                prevPulseProgress = 0.0F;
+                pulseProgress = 0.0F;
+            }
+        }
+
         if (!dangerActiveLastTick) {
             dangerActiveLastTick = true;
             triggerPulse();
             return;
         }
-        dangerActiveLastTick = true;
         ticksSinceLastPulse++;
         if (ticksSinceLastPulse >= interval) {
             triggerPulse();
@@ -68,12 +78,14 @@ public final class CowardClientEffects {
 
     private static void triggerPulse() {
         pulsing = true;
+        prevPulseProgress = 0.0F;
         pulseProgress = 0.0F;
         ticksSinceLastPulse = 0;
     }
 
     private static void resetSense() {
         pulsing = false;
+        prevPulseProgress = 0.0F;
         pulseProgress = 0.0F;
         currentNetPulse = 0.0F;
         dangerActiveLastTick = false;
@@ -84,20 +96,23 @@ public final class CowardClientEffects {
         resetSense();
     }
 
-    /** 双峰脉冲：主峰 0～0.32，次峰 0.42～0.62，其余时间回到 1.0。 */
-    public static float getFovPulseMultiplier(float tickDelta) {
+    /** 无副作用纯函数：用上一 tick 与当前 tick 进度按 {@code partialTick} 插值计算双峰 FOV 倍率。 */
+    public static float getFovPulseMultiplier(float partialTick) {
         if (!pulsing) {
             return 1.0F;
         }
-        pulseProgress += tickDelta * CowardConstants.FOV_PULSE_SPEED;
-        if (pulseProgress >= 1.0F) {
-            pulsing = false;
-            pulseProgress = 0.0F;
+        float t = Mth.clamp(Mth.lerp(Mth.clamp(partialTick, 0.0F, 1.0F), prevPulseProgress, pulseProgress),
+                0.0F, 1.0F);
+        return evaluatePulseMultiplier(t, currentNetPulse);
+    }
+
+    /** 纯计算公式（供单元测试直接验证）。 */
+    public static float evaluatePulseMultiplier(float t, float netPulse) {
+        if (t <= 0.0F || t >= 1.0F) {
             return 1.0F;
         }
-        float amplitude = Mth.lerp(Mth.clamp(currentNetPulse, 0.0F, 1.0F),
+        float amplitude = Mth.lerp(Mth.clamp(netPulse, 0.0F, 1.0F),
                 CowardConstants.FOV_PULSE_MIN, CowardConstants.FOV_PULSE_MAX);
-        float t = pulseProgress;
         float shape;
         if (t <= CowardConstants.FOV_PULSE_PRIMARY_END) {
             shape = (float) Math.sin(Math.PI * t / CowardConstants.FOV_PULSE_PRIMARY_END);
@@ -113,11 +128,12 @@ public final class CowardClientEffects {
         return 1.0F + shape * amplitude;
     }
 
-    /** 仅在本人、第一人称、手持枪械且威胁未抑制时给相机加偏移。 */
+    /** 仅在本人、第一人称、手持任意枪械且威胁未抑制时给相机加偏移。 */
     public static CameraOffset getCameraOffset(Entity focused) {
         Minecraft client = Minecraft.getInstance();
         LocalPlayer player = client.player;
-        if (player == null || focused != player || !player.getMainHandItem().is(TMMItemTags.GUNS)) {
+        if (player == null || focused != player
+                || !CowardGunCooldown.isGunStack(player.getMainHandItem())) {
             return CameraOffset.ZERO;
         }
         CowardPlayerComponent coward = FengLiangComponents.COWARD.getNullable(player);
@@ -126,7 +142,7 @@ public final class CowardClientEffects {
                 || (sedative != null && sedative.isActive())) {
             return CameraOffset.ZERO;
         }
-        float strength = new CowardThreatSnapshot(currentNetPulse, 0, 0, 0).revolverShakeStrength();
+        float strength = CowardThreatSnapshot.revolverShakeStrength(currentNetPulse);
         double time = (player.tickCount + client.getTimer().getGameTimeDeltaPartialTick(true))
                 * SHAKE_TIME_SCALE;
         float yaw = (float) (Math.sin(time * 2.1D) + Math.sin(time * 4.0D + 0.9D) * 0.38D)

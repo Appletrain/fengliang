@@ -2,6 +2,7 @@ package com.fengliang.mixin;
 
 import com.fengliang.PerformerServerHooks;
 import io.wifi.starrailexpress.game.GameConstants;
+import io.wifi.starrailexpress.game.GameUtils;
 import io.wifi.starrailexpress.index.TMMItems;
 import io.wifi.starrailexpress.index.TMMSounds;
 import net.minecraft.server.level.ServerPlayer;
@@ -14,10 +15,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * 录制普通左键攻击；并让球棒左键能打碎表演者的回放皮套。
- *
- * <p>枪击与匕首刺走各自的 {@code GunShootPayload$Receiver} /
- * {@code KnifeStabPayload$Receiver}，这里只兜底沿用原版 attack 的近战。
+ * 录制普通左键攻击，并兜底让满蓄力球棒左键打碎表演者皮套（补齐存活/创造校验）。
  */
 @Mixin(Player.class)
 public abstract class PlayerAttackMixin {
@@ -31,7 +29,11 @@ public abstract class PlayerAttackMixin {
         PerformerServerHooks.recordAttack(player);
 
         Player self = (Player) (Object) this;
-        if (player.getMainHandItem().is(TMMItems.BAT)
+        boolean aliveOrCreative = player.isAlive() && !player.isSpectator()
+                && (GameUtils.isPlayerAliveAndSurvival(player) || player.isCreative());
+        if (aliveOrCreative
+                && player.getMainHandItem().is(TMMItems.BAT)
+                && !player.getCooldowns().isOnCooldown(TMMItems.BAT)
                 && self.getAttackStrengthScale(0.5F) >= 1.0F
                 && PerformerServerHooks.stopPlaybackByWeaponTarget(
                 target, player, GameConstants.DeathReasons.BAT)) {

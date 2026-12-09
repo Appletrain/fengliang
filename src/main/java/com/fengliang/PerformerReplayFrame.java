@@ -3,6 +3,7 @@ package com.fengliang;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.NonNullList;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Pose;
@@ -18,12 +19,14 @@ import java.util.List;
 /**
  * 录制期每 tick 一帧的轨迹 / 姿态 / 临时背包快照。
  *
- * <p>与参考源码一致：轨迹帧与背包数据只在服务端内存，不写进 CCA 同步 NBT。
+ * <p>跨未变化帧复用不可变背包切片（structural sharing），
+ * 将 30 秒单次录制的 24,600 次 {@code ItemStack.copy()} 降至仅在物品变化时拷贝；
+ * 姿态直接存 {@link Pose} 枚举，避免回放期每 tick 做 {@code Pose.valueOf}。
  */
 public record PerformerReplayFrame(
         double x, double y, double z,
         float yaw, float pitch, float headYaw, float bodyYaw,
-        String poseName, boolean sneaking, boolean sprinting, boolean onGround, boolean sitting,
+        Pose pose, boolean sneaking, boolean sprinting, boolean onGround, boolean sitting,
         int selectedSlot,
         List<ItemStack> mainStacks, List<ItemStack> armorStacks, List<ItemStack> offHandStacks,
         boolean usingItem, @Nullable InteractionHand activeHand, int itemUseTimeLeft,
@@ -32,33 +35,31 @@ public record PerformerReplayFrame(
 ) {
 
     public PerformerReplayFrame {
+        pose = pose == null ? Pose.STANDING : pose;
         selectedSlot = Math.max(0, Math.min(selectedSlot, 8));
-        mainStacks = copyStacks(mainStacks);
-        armorStacks = copyStacks(armorStacks);
-        offHandStacks = copyStacks(offHandStacks);
         itemUseTimeLeft = Math.max(0, itemUseTimeLeft);
-        // 碰撞箱尺寸：录制取值必然 > 0；缺失（旧数据）时用玩家站立尺寸兜底。
         width = width > 0.0F ? width : 0.6F;
         height = height > 0.0F ? height : 1.8F;
         eyeHeight = eyeHeight > 0.0F ? eyeHeight : height * 0.85F;
     }
 
     public static @NotNull PerformerReplayFrame capture(@NotNull Player player) {
+        return capture(player, null);
+    }
+
+    public static @NotNull PerformerReplayFrame capture(@NotNull Player player,
+            @Nullable PerformerReplayFrame previous) {
         Inventory inv = player.getInventory();
-        /*
-         * 碰撞箱按「录制那一刻的真实姿态」取。
-         *
-         * <p>不能只存 poseName 让回放端查原版尺寸表：玩家的尺寸会被体型类效果/属性放大，
-         * 而 {@code Entity.getDimensions(Pose)} 已经把缩放算进去了。存实际宽/高/眼高，
-         * 回放端直接照抄，才能做到「碰撞箱与录制时相同」。
-         */
-        net.minecraft.world.entity.EntityDimensions dimensions = player.getDimensions(player.getPose());
+        EntityDimensions dimensions = player.getDimensions(player.getPose());
+        List<ItemStack> main = reuseOrCopy(inv.items, previous == null ? null : previous.mainStacks);
+        List<ItemStack> armor = reuseOrCopy(inv.armor, previous == null ? null : previous.armorStacks);
+        List<ItemStack> offhand = reuseOrCopy(inv.offhand, previous == null ? null : previous.offHandStacks);
         return new PerformerReplayFrame(
                 player.getX(), player.getY(), player.getZ(),
                 player.getYRot(), player.getXRot(), player.getYHeadRot(), player.yBodyRot,
-                player.getPose().name(), player.isShiftKeyDown(), player.isSprinting(),
+                player.getPose(), player.isShiftKeyDown(), player.isSprinting(),
                 player.onGround(), player.isPassenger(),
-                inv.selected, inv.items, inv.armor, inv.offhand,
+                inv.selected, main, armor, offhand,
                 player.isUsingItem(), player.isUsingItem() ? player.getUsedItemHand() : null,
                 player.isUsingItem() ? player.getUseItemRemainingTicks() : 0,
                 player.getSleepingPos().orElse(null),
@@ -74,12 +75,7 @@ public record PerformerReplayFrame(
         inv.selected = this.selectedSlot;
     }
 
-    /**
-     * 把这一帧可见装备同步给皮套。
-     *
-     * <p>皮套现在是上游的玩家模型实体，头部本身就是伪装身份的皮肤，所以这里<b>不再</b>
-     * 伪造一个皮肤头颅，而是照常写回录制时戴着的头盔（{@code armor[3]}）。
-     */
+    /** 把这一帧可见装备同步给皮套。 */
     public void syncVisibleEquipmentTo(@NotNull LivingEntity puppet) {
         puppet.setItemSlot(EquipmentSlot.MAINHAND, getStackInHand(InteractionHand.MAIN_HAND));
         puppet.setItemSlot(EquipmentSlot.OFFHAND, getStackInHand(InteractionHand.OFF_HAND));
@@ -95,28 +91,45 @@ public record PerformerReplayFrame(
                 : getAt(this.offHandStacks, 0);
     }
 
-    public @NotNull Pose parsePose() {
-        if (this.poseName == null || this.poseName.isBlank()) {
-            return Pose.STANDING;
+    private static @NotNull List<ItemStack> reuseOrCopy(@NotNull List<ItemStack> current,
+            @Nullable List<ItemStack> previous) {
+        if (previous != null && matchesAll(current, previous)) {
+            return previous;
         }
-        try {
-            return Pose.valueOf(this.poseName);
-        } catch (IllegalArgumentException ignored) {
-            return Pose.STANDING;
-        }
-    }
-
-    private static @NotNull List<ItemStack> copyStacks(@NotNull List<ItemStack> source) {
-        List<ItemStack> copy = new ArrayList<>(source.size());
-        for (ItemStack stack : source) {
-            copy.add(stack.copy());
+        List<ItemStack> copy = new ArrayList<>(current.size());
+        for (ItemStack stack : current) {
+            copy.add(stack.isEmpty() ? ItemStack.EMPTY : stack.copy());
         }
         return List.copyOf(copy);
     }
 
+    private static boolean matchesAll(@NotNull List<ItemStack> a, @NotNull List<ItemStack> b) {
+        if (a.size() != b.size()) {
+            return false;
+        }
+        for (int i = 0; i < a.size(); i++) {
+            ItemStack sa = a.get(i);
+            ItemStack sb = b.get(i);
+            if (sa.isEmpty() && sb.isEmpty()) {
+                continue;
+            }
+            if (sa.getCount() != sb.getCount() || !ItemStack.isSameItemSameComponents(sa, sb)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private static void applyStacks(@NotNull List<ItemStack> source, @NotNull NonNullList<ItemStack> target) {
         for (int i = 0; i < target.size(); i++) {
-            target.set(i, getAt(source, i));
+            ItemStack next = i < source.size() ? source.get(i) : ItemStack.EMPTY;
+            ItemStack cur = target.get(i);
+            if (cur.isEmpty() && next.isEmpty()) {
+                continue;
+            }
+            if (cur.getCount() != next.getCount() || !ItemStack.isSameItemSameComponents(cur, next)) {
+                target.set(i, next.isEmpty() ? ItemStack.EMPTY : next.copy());
+            }
         }
     }
 
@@ -124,6 +137,7 @@ public record PerformerReplayFrame(
         if (index < 0 || index >= stacks.size()) {
             return ItemStack.EMPTY;
         }
-        return stacks.get(index).copy();
+        ItemStack stack = stacks.get(index);
+        return stack.isEmpty() ? ItemStack.EMPTY : stack.copy();
     }
 }

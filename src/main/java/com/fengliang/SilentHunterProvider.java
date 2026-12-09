@@ -26,9 +26,12 @@ import io.wifi.starrailexpress.event.OnGameEnd;
 import io.wifi.starrailexpress.event.OnGameStarted;
 import io.wifi.starrailexpress.event.OnPlayerDeath;
 import io.wifi.starrailexpress.index.TMMItems;
+import io.wifi.starrailexpress.index.tag.TMMItemTags;
 import io.wifi.starrailexpress.util.ShopEntry;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
@@ -41,15 +44,19 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.CraftingContainer;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.BundleContents;
 import net.minecraft.world.item.component.CustomModelData;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.agmas.harpymodloader.component.WorldModifierComponent;
+import org.agmas.noellesroles.init.ModEffects;
 import org.agmas.noellesroles.role.TraitorAndModifiers;
+import org.jetbrains.annotations.Nullable;
 import pro.fazeclan.river.stupid_express.constants.SEModifiers;
 
 import java.util.ArrayList;
@@ -67,7 +74,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * <ul>
  *   <li>登场获得轻灵（不与玩家碰撞）与鬼祟（8 格内杀手无法透视）。</li>
  *   <li>G 键水平冲刺 8 格；穿过 2 名及以上玩家时，本次冷却从 60 秒降为 30 秒。</li>
- *   <li>每完成 3 个任务获得 1 把飞刀；飞刀投掷与近战冷却均为 5 秒。</li>
+ *   <li>每完成 3 个任务获得 1 把飞刀；飞刀投掷与近战共享 8 秒冷却。</li>
  *   <li>能看见饮料盘/餐盘上的毒素粒子；只有自己可见。</li>
  *   <li>死亡时固定额外掉落 1 把普通左轮；身上携带的左轮/警长手枪按原类型掉落。</li>
  * </ul>
@@ -86,15 +93,18 @@ public final class SilentHunterProvider {
     private static final int GUN_SWEEP_INTERVAL_TICKS = 5 * 20;
 
     private static final int DASH_TICKS = 5;
+    private static final int DASH_SUBSTEPS = 4;
     private static final double DASH_BLOCKS = 8.0D;
     private static final double DASH_PER_TICK = DASH_BLOCKS / DASH_TICKS;
+    private static final double DASH_PER_SUBSTEP = DASH_PER_TICK / DASH_SUBSTEPS;
+    private static final double[] DASH_STEP_UP_HEIGHTS = {0.25D, 0.5D};
     private static final int HALF_COOLDOWN_TICKS = 30 * 20;
     private static final double HIT_INFLATE = 0.3D;
 
     /** 本局静默猎手 UUID；死亡后角色查询可能失效时兜底。 */
     private static final Set<UUID> HUNTERS = ConcurrentHashMap.newKeySet();
-    /** 防止 OnPlayerDeath / onDeath / AFTER_DEATH 重复掉落。 */
-    private static final Set<UUID> HANDLED_DEATHS = ConcurrentHashMap.newKeySet();
+    /** 仅对 2 tick 内的重复死亡事件去重，允许原地复活的静默猎手再次死亡时正常掉落左轮。 */
+    private static final Map<UUID, Long> LAST_DEATH_TICK = new ConcurrentHashMap<>();
     /** 正在冲刺的玩家。 */
     private static final Map<UUID, DashState> DASHES = new ConcurrentHashMap<>();
 
@@ -173,7 +183,7 @@ public final class SilentHunterProvider {
                     @Override
                     public void onAssigned(ServerPlayer player, RoleHookContext ctx) {
                         HUNTERS.add(player.getUUID());
-                        HANDLED_DEATHS.remove(player.getUUID());
+                        LAST_DEATH_TICK.remove(player.getUUID());
                         setInitialCoins(player);
                         // 放到下一 tick，避开随机词条分配，确保轻灵/鬼祟能与随机词条叠加。
                         MinecraftServer server = player.getServer();
@@ -197,8 +207,10 @@ public final class SilentHunterProvider {
 
                     @Override
                     public void onLost(ServerPlayer player, RoleHookContext ctx) {
-                        // 词条按需求保留；只停止未完成的冲刺。
-                        DASHES.remove(player.getUUID());
+                        // 词条按需求保留；停止未完成的冲刺并移除身份登记，避免切职业后死亡仍掉落额外左轮。
+                        UUID id = player.getUUID();
+                        DASHES.remove(id);
+                        HUNTERS.remove(id);
                     }
 
                     @Override
@@ -220,15 +232,26 @@ public final class SilentHunterProvider {
                 handleDeath(serverPlayer);
             }
         });
-        // 兜底：某些死亡路径不触发 OnPlayerDeath；HANDLED_DEATHS 去重。
+        // 兜底：某些死亡路径不触发 OnPlayerDeath；LAST_DEATH_TICK 2 tick 窗口去重。
         ServerLivingEntityEvents.AFTER_DEATH.register((entity, damageSource) -> {
             if (entity instanceof ServerPlayer serverPlayer) {
                 handleDeath(serverPlayer);
             }
         });
 
-        OnGameStarted.EVENT.register(SilentHunterProvider::grantModifiersToHunters);
+        OnGameStarted.EVENT.register(level -> {
+            DASHES.clear();
+            LAST_DEATH_TICK.clear();
+            grantModifiersToHunters(level);
+        });
         OnGameEnd.EVENT.register((level, game) -> clearRoundState());
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            UUID id = handler.player.getUUID();
+            DASHES.remove(id);
+            HUNTERS.remove(id);
+            LAST_DEATH_TICK.remove(id);
+        });
+        ServerLifecycleEvents.SERVER_STOPPING.register(server -> clearRoundState());
         // 合并为一个 tick 回调：冲刺位移仍需每 tick（但空队列时立即返回），
         // 枪械兜底自带 5 秒取模，这样每 tick 少一次事件分发。
         ServerTickEvents.END_SERVER_TICK.register(server -> {
@@ -276,7 +299,13 @@ public final class SilentHunterProvider {
 
     private static boolean castDash(RoleSkill.RoleSkillContext ctx) {
         ServerPlayer player = ctx.player();
-        if (player == null || !isAdventure(player) || !isSilentHunter(player) || !isGameRunning(player)) {
+        if (player == null
+                || !isAdventure(player)
+                || !isSilentHunter(player)
+                || !isGameRunning(player)
+                || player.isPassenger()
+                || player.hasEffect(ModEffects.MOVE_BANED)
+                || player.hasEffect(ModEffects.USED_BANED)) {
             return false;
         }
         if (DASHES.containsKey(player.getUUID())) {
@@ -305,7 +334,12 @@ public final class SilentHunterProvider {
         for (Map.Entry<UUID, DashState> entry : DASHES.entrySet()) {
             ServerPlayer player = server.getPlayerList().getPlayer(entry.getKey());
             DashState state = entry.getValue();
-            if (player == null || !isAdventure(player) || !isSilentHunter(player)) {
+            if (player == null
+                    || !isAdventure(player)
+                    || !isSilentHunter(player)
+                    || !isGameRunning(player)
+                    || player.isPassenger()
+                    || player.hasEffect(ModEffects.MOVE_BANED)) {
                 DASHES.remove(entry.getKey());
                 continue;
             }
@@ -320,33 +354,67 @@ public final class SilentHunterProvider {
 
     private static void stepDash(ServerPlayer player, DashState state) {
         ServerLevel level = player.serverLevel();
-        Vec3 from = player.position();
-        Vec3 step = state.direction.scale(DASH_PER_TICK);
-        AABB swept = player.getBoundingBox().expandTowards(step.x, step.y, step.z);
-        if (!level.noCollision(player, swept)) {
+        Vec3 curPos = player.position();
+        AABB curBox = player.getBoundingBox();
+        Vec3 subStep = state.direction.scale(DASH_PER_SUBSTEP);
+        boolean moved = false;
+        boolean blocked = false;
+
+        for (int i = 0; i < DASH_SUBSTEPS; i++) {
+            Vec3 nextPos = null;
+            AABB nextBox = null;
+            AABB flatBox = curBox.move(subStep.x, 0.0D, subStep.z);
+            if (level.noCollision(player, flatBox)) {
+                nextPos = curPos.add(subStep.x, 0.0D, subStep.z);
+                nextBox = flatBox;
+            } else {
+                for (double stepY : DASH_STEP_UP_HEIGHTS) {
+                    if (!level.noCollision(player, curBox.move(0.0D, stepY, 0.0D))) {
+                        continue;
+                    }
+                    AABB steppedBox = curBox.move(subStep.x, stepY, subStep.z);
+                    if (level.noCollision(player, steppedBox)) {
+                        nextPos = curPos.add(subStep.x, stepY, subStep.z);
+                        nextBox = steppedBox;
+                        break;
+                    }
+                }
+            }
+
+            if (nextPos == null || nextBox == null) {
+                blocked = true;
+                break;
+            }
+
+            AABB sweptBox = curBox.minmax(nextBox).inflate(HIT_INFLATE);
+            for (ServerPlayer target : level.players()) {
+                if (target == player || !isAdventure(target)) {
+                    continue;
+                }
+                if (target.getBoundingBox().intersects(sweptBox)) {
+                    state.hitPlayers.add(target.getUUID());
+                }
+            }
+
+            curPos = nextPos;
+            curBox = nextBox;
+            moved = true;
+        }
+
+        if (moved) {
+            player.teleportTo(curPos.x, curPos.y, curPos.z);
+            player.setDeltaMovement(Vec3.ZERO);
+            player.hurtMarked = true;
+            level.sendParticles(ParticleTypes.CLOUD,
+                    player.getX(), player.getY() + 0.8D, player.getZ(),
+                    3, 0.15D, 0.15D, 0.15D, 0.01D);
+        }
+
+        if (blocked) {
             state.ticksLeft = 0;
-            return;
+        } else {
+            state.ticksLeft--;
         }
-
-        Vec3 to = from.add(step);
-        for (ServerPlayer target : level.players()) {
-            if (target == player || !isAdventure(target)) {
-                continue;
-            }
-            AABB hitBox = target.getBoundingBox().inflate(HIT_INFLATE);
-            if (hitBox.contains(from) || hitBox.contains(to) || hitBox.clip(from, to).isPresent()) {
-                state.hitPlayers.add(target.getUUID());
-            }
-        }
-
-        player.teleportTo(to.x, to.y, to.z);
-        player.setDeltaMovement(Vec3.ZERO);
-        player.hurtMarked = true;
-        state.ticksLeft--;
-
-        level.sendParticles(ParticleTypes.CLOUD,
-                player.getX(), player.getY() + 0.8D, player.getZ(),
-                3, 0.15D, 0.15D, 0.15D, 0.01D);
     }
 
     private static void finishDash(ServerPlayer player, DashState state) {
@@ -401,14 +469,22 @@ public final class SilentHunterProvider {
 
     // ==================== 死亡掉落 ====================
 
+    /** 纯逻辑辅助：仅对 2 tick 内的重复死亡回调去重，不阻断原地复活后的再次死亡结算。 */
+    public static boolean isDuplicateDeathTick(@Nullable Long lastDeathTick, long nowTick) {
+        return lastDeathTick != null && Math.abs(nowTick - lastDeathTick) <= 2L;
+    }
+
     private static void handleDeath(ServerPlayer victim) {
         UUID id = victim.getUUID();
         if (!HUNTERS.contains(id) && !isSilentHunter(victim)) {
             return;
         }
-        if (!HANDLED_DEATHS.add(id)) {
+        long now = victim.level().getGameTime();
+        Long lastTick = LAST_DEATH_TICK.get(id);
+        if (isDuplicateDeathTick(lastTick, now)) {
             return;
         }
+        LAST_DEATH_TICK.put(id, now);
         SREGameWorldComponent game = SREGameWorldComponent.KEY.get(victim.level());
         if (game == null || !game.isRunning()) {
             return;
@@ -431,7 +507,7 @@ public final class SilentHunterProvider {
             return;
         }
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            if (!isSilentHunter(player) || !isGameRunning(player)) {
+            if (!isAdventure(player) || !isSilentHunter(player) || !isGameRunning(player)) {
                 continue;
             }
             dropForbiddenGuns(player);
@@ -439,20 +515,90 @@ public final class SilentHunterProvider {
     }
 
     private static void dropForbiddenGuns(ServerPlayer player) {
+        ServerLevel level = player.serverLevel();
+        boolean changed = false;
+
         Inventory inventory = player.getInventory();
         for (int i = 0; i < inventory.getContainerSize(); i++) {
             ItemStack stack = inventory.getItem(i);
-            if (!isForbiddenGun(stack)) {
+            if (stack.isEmpty()) {
                 continue;
             }
-            ItemStack drop = stack.copy();
-            inventory.setItem(i, ItemStack.EMPTY);
-            spawnDrop(player.serverLevel(), player, drop);
+            if (isForbiddenGun(stack)) {
+                ItemStack drop = stack.copy();
+                inventory.setItem(i, ItemStack.EMPTY);
+                spawnDrop(level, player, drop);
+                changed = true;
+            } else if (stripForbiddenGunsFromBundle(player, level, stack)) {
+                changed = true;
+            }
+        }
+
+        CraftingContainer craftSlots = player.inventoryMenu.getCraftSlots();
+        for (int i = 0; i < craftSlots.getContainerSize(); i++) {
+            ItemStack stack = craftSlots.getItem(i);
+            if (stack.isEmpty()) {
+                continue;
+            }
+            if (isForbiddenGun(stack)) {
+                ItemStack drop = stack.copy();
+                craftSlots.setItem(i, ItemStack.EMPTY);
+                spawnDrop(level, player, drop);
+                changed = true;
+            } else if (stripForbiddenGunsFromBundle(player, level, stack)) {
+                changed = true;
+            }
+        }
+
+        if (player.containerMenu != null) {
+            ItemStack carried = player.containerMenu.getCarried();
+            if (!carried.isEmpty()) {
+                if (isForbiddenGun(carried)) {
+                    ItemStack drop = carried.copy();
+                    player.containerMenu.setCarried(ItemStack.EMPTY);
+                    spawnDrop(level, player, drop);
+                    changed = true;
+                } else if (stripForbiddenGunsFromBundle(player, level, carried)) {
+                    changed = true;
+                }
+            }
+        }
+
+        if (changed) {
+            player.inventoryMenu.broadcastChanges();
+            if (player.containerMenu != null && player.containerMenu != player.inventoryMenu) {
+                player.containerMenu.broadcastChanges();
+            }
         }
     }
 
+    private static boolean stripForbiddenGunsFromBundle(
+            ServerPlayer player,
+            ServerLevel level,
+            ItemStack container) {
+        BundleContents contents = container.get(DataComponents.BUNDLE_CONTENTS);
+        if (contents == null || contents.isEmpty()) {
+            return false;
+        }
+        List<ItemStack> kept = new ArrayList<>();
+        boolean removedAny = false;
+        for (ItemStack inner : contents.items()) {
+            if (isForbiddenGun(inner)) {
+                spawnDrop(level, player, inner.copy());
+                removedAny = true;
+            } else {
+                kept.add(inner.copy());
+            }
+        }
+        if (removedAny) {
+            container.set(DataComponents.BUNDLE_CONTENTS, new BundleContents(kept));
+        }
+        return removedAny;
+    }
+
     private static boolean isForbiddenGun(ItemStack stack) {
-        return stack.is(TMMItems.REVOLVER)
+        return stack.is(TMMItemTags.GUNS)
+                || stack.is(TMMItems.REVOLVER)
                 || stack.is(TMMItems.DERRINGER)
                 || stack.is(org.agmas.noellesroles.init.ModItems.SHERIFF_REVOLVER)
                 || stack.is(org.agmas.noellesroles.init.ModItems.PATROLLER_REVOLVER)
@@ -460,19 +606,37 @@ public final class SilentHunterProvider {
     }
 
     private static void dropCarriedRevolvers(ServerPlayer victim, ServerLevel level) {
+        boolean changed = false;
         Inventory inventory = victim.getInventory();
         for (int i = 0; i < inventory.getContainerSize(); i++) {
             ItemStack stack = inventory.getItem(i);
             if (stack.isEmpty()) {
                 continue;
             }
-            if (stack.is(TMMItems.REVOLVER)
-                    || stack.is(org.agmas.noellesroles.init.ModItems.SHERIFF_REVOLVER)) {
+            if (isDeathDropRevolver(stack)) {
                 ItemStack drop = stack.copy();
                 inventory.setItem(i, ItemStack.EMPTY);
                 spawnDrop(level, victim, drop);
+                changed = true;
             }
         }
+        if (victim.containerMenu != null) {
+            ItemStack carried = victim.containerMenu.getCarried();
+            if (!carried.isEmpty() && isDeathDropRevolver(carried)) {
+                ItemStack drop = carried.copy();
+                victim.containerMenu.setCarried(ItemStack.EMPTY);
+                spawnDrop(level, victim, drop);
+                changed = true;
+            }
+        }
+        if (changed) {
+            victim.inventoryMenu.broadcastChanges();
+        }
+    }
+
+    private static boolean isDeathDropRevolver(ItemStack stack) {
+        return stack.is(TMMItems.REVOLVER)
+                || stack.is(org.agmas.noellesroles.init.ModItems.SHERIFF_REVOLVER);
     }
 
     private static void spawnDrop(ServerLevel level, ServerPlayer victim, ItemStack stack) {
@@ -494,7 +658,7 @@ public final class SilentHunterProvider {
     private static void clearRoundState() {
         DASHES.clear();
         HUNTERS.clear();
-        HANDLED_DEATHS.clear();
+        LAST_DEATH_TICK.clear();
     }
 
     private static void setInitialCoins(ServerPlayer player) {

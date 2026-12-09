@@ -5,6 +5,7 @@ import io.wifi.starrailexpress.game.GameUtils;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.player.Player;
@@ -16,10 +17,7 @@ import org.ladysnake.cca.api.v3.component.sync.AutoSyncedComponent;
 import java.util.UUID;
 
 /**
- * 镇静试剂状态组件（C1：CCA 自动同步给本人）。
- *
- * <p>SRE 没有参考源码里的 {@code PlayerMoodComponent.setMoodDrainProtectionTicks}，
- * 等价物是 {@code ModEffects.MOOD_DRAIN_IMMUNITY}，这里改成施加该状态效果。
+ * 镇静试剂状态组件（CCA 仅同步给本人）。
  */
 public class SedativePlayerComponent implements AutoSyncedComponent {
 
@@ -52,17 +50,19 @@ public class SedativePlayerComponent implements AutoSyncedComponent {
         this.sync();
     }
 
-    /** 重复使用镇静试剂会过量致死；否则开始 20 秒免疫心情掉落。 */
+    /** 重复使用镇静试剂会过量致死（保留下药者归因并立即重置状态）；否则开始 20 秒免疫心情掉落。 */
     public void start(ServerPlayer target, @Nullable UUID applier) {
         if (isActive()) {
-            GameUtils.killPlayer(target, true, null, GameConstants.DeathReasons.POISON);
+            UUID killerId = applier != null ? applier : this.applierUuid;
+            ServerPlayer killer = resolveKiller(target, killerId);
+            reset();
+            GameUtils.killPlayer(target, true, killer, GameConstants.DeathReasons.POISON);
             return;
         }
         this.sedativeTicks = CowardConstants.SEDATIVE_DURATION_TICKS;
         this.applierUuid = applier;
         target.addEffect(new MobEffectInstance(ModEffects.MOOD_DRAIN_IMMUNITY,
                 this.sedativeTicks, 0, false, false, false));
-        // 胆小鬼饮用后直接解除恐惧（含手持左轮抖动）。
         if (CowardProvider.isActive(target)) {
             target.removeEffect(ModEffects.TREMBLE);
         }
@@ -70,7 +70,14 @@ public class SedativePlayerComponent implements AutoSyncedComponent {
         this.sync();
     }
 
-    /** 由 {@link FengLiangRoleTicker} 每 tick 驱动一次。 */
+    private static @Nullable ServerPlayer resolveKiller(ServerPlayer target, @Nullable UUID killerId) {
+        if (killerId == null || killerId.equals(target.getUUID())) {
+            return null;
+        }
+        MinecraftServer server = target.getServer();
+        return server == null ? null : server.getPlayerList().getPlayer(killerId);
+    }
+
     public void tick(ServerPlayer serverPlayer) {
         if (!isActive()) {
             return;

@@ -36,6 +36,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import org.agmas.noellesroles.game.roles.killer.dream.DreamPlayerComponent;
+import org.agmas.noellesroles.init.ModEffects;
 import org.agmas.noellesroles.init.ModItems;
 import org.agmas.noellesroles.role.ModRoles;
 import org.jetbrains.annotations.NotNull;
@@ -129,7 +130,7 @@ public final class BetterDreamProvider {
                         Component.translatable("book.fengliang.better_dream.title"),
                         Component.translatable("book.fengliang.better_dream.body"))))
                 .maxSprintTime(Integer.MAX_VALUE)
-                .canSeeTime(false)
+                .canSeeTime(true)
                 .build();
 
         betterDreamRole = RoleRuntimeFix.track(registrar.add(definition));
@@ -177,7 +178,12 @@ public final class BetterDreamProvider {
 
             @Override
             public Component getGoal() {
-                return Component.translatable("role.fengliang.better_dream.description");
+                return Component.translatable("role.fengliang.better_dream.objectives");
+            }
+
+            @Override
+            public List<ShopEntry> getShopEntries() {
+                return shopEntries();
             }
 
             @Override
@@ -193,11 +199,15 @@ public final class BetterDreamProvider {
     }
 
     public static boolean isBetterDream(Player player) {
-        if (player == null || betterDreamRole == null) {
+        if (player == null) {
             return false;
         }
         SREGameWorldComponent game = SREGameWorldComponent.KEY.get(player.level());
-        return game != null && game.isRole(player, betterDreamRole);
+        if (game == null) {
+            return false;
+        }
+        SRERole role = game.getRole(player);
+        return role != null && ID.equals(role.getIdentifier());
     }
 
     private static boolean castBrew(RoleSkill.RoleSkillContext context) {
@@ -205,7 +215,9 @@ public final class BetterDreamProvider {
             return false;
         }
         ServerPlayer player = context.player();
-        if (player.isSpectator() || !GameUtils.isPlayerAliveAndSurvival(player)) {
+        if (player.isSpectator()
+                || !GameUtils.isPlayerAliveAndSurvival(player)
+                || player.hasEffect(ModEffects.USED_BANED)) {
             return false;
         }
         return brewWine(player);
@@ -216,7 +228,10 @@ public final class BetterDreamProvider {
             return false;
         }
         ServerPlayer player = context.player();
-        if (player.isSpectator() || !GameUtils.isPlayerAliveAndSurvival(player)) {
+        if (player.isSpectator()
+                || !GameUtils.isPlayerAliveAndSurvival(player)
+                || player.hasEffect(ModEffects.INVENTORY_BANED)
+                || player.hasEffect(ModEffects.USED_BANED)) {
             return false;
         }
         swapHands(player);
@@ -263,8 +278,14 @@ public final class BetterDreamProvider {
         entries.add(new ShopEntry(new ItemStack(ModItems.DREAM_MASK), 350, ShopEntry.Type.WEAPON) {
             @Override
             public boolean onBuy(@NotNull Player player) {
-                return player instanceof ServerPlayer sp
-                        && DreamPlayerComponent.activateMaskBerserk(sp);
+                if (!(player instanceof ServerPlayer sp)) {
+                    return false;
+                }
+                if (!DreamPlayerComponent.activateMaskBerserk(sp)) {
+                    return false;
+                }
+                BetterDreamGearTracker.ensureMaceWindBurst(sp);
+                return true;
             }
         });
         entries.add(new ShopEntry(new ItemStack(ModItems.DREAM_PICKAXE), 90, ShopEntry.Type.TOOL));
@@ -282,15 +303,24 @@ public final class BetterDreamProvider {
         return new ShopEntry(display, price, type) {
             @Override
             public boolean onBuy(@NotNull Player player) {
-                if (!SREItemUtils.insertStackInFreeSlot(player, this.stack().copy())) {
+                ItemStack granted = this.stack().copy();
+                if (item == ModItems.DREAM_MACE
+                        && player instanceof ServerPlayer sp
+                        && isBetterDream(sp)
+                        && DreamPlayerComponent.isBerserk(sp)) {
+                    BetterDreamGearTracker.applyWindBurst(sp, granted);
+                }
+                if (!SREItemUtils.insertStackInFreeSlot(player, granted)) {
                     return false;
                 }
                 DynamicShopComponent shop = DynamicShopComponent.KEY.get(player);
-                ResourceLocation itemId = BuiltInRegistries.ITEM.getKey(item);
-                if (shop.getPurchaseCount(itemId) == 0) {
-                    shop.setPercentDiscount(itemId, 50);
+                if (shop != null) {
+                    ResourceLocation itemId = BuiltInRegistries.ITEM.getKey(item);
+                    if (shop.getPurchaseCount(itemId) == 0) {
+                        shop.setPercentDiscount(itemId, 50);
+                    }
+                    shop.recordPurchase(itemId);
                 }
-                shop.recordPurchase(itemId);
                 return true;
             }
         };
@@ -305,7 +335,7 @@ public final class BetterDreamProvider {
                 }
                 SREWorldBlackoutComponent blackout =
                         SREWorldBlackoutComponent.KEY.get(player.level());
-                if (blackout.isBlackoutActive()) {
+                if (blackout == null || blackout.isBlackoutActive()) {
                     return false;
                 }
                 blackout.triggerBlackout(player.blockPosition(),

@@ -17,14 +17,23 @@ public final class IceCreamBonus {
         int roll = player.getRandom().nextInt(100);
 
         if (roll < 50) {
-            SREPlayerShopComponent.KEY.get(player).addToBalance(15);
-            player.displayClientMessage(Component.literal("你获得了15金币！"), false);
+            SREPlayerShopComponent shop = SREPlayerShopComponent.KEY.getNullable(player);
+            if (shop != null) {
+                shop.addToBalance(15);
+            }
+            player.displayClientMessage(
+                    Component.translatable("message.fengliang.ice_cream.bonus_coins"), false);
         } else if (roll < 70) {
             // SRE 心情是 0..1，UI 的“15 点”= 0.15。
-            SREPlayerMoodComponent.KEY.get(player).addMood(0.15F);
-            player.displayClientMessage(Component.literal("你心情不错"), false);
+            SREPlayerMoodComponent mood = SREPlayerMoodComponent.KEY.getNullable(player);
+            if (mood != null) {
+                mood.addMood(0.15F);
+            }
+            player.displayClientMessage(
+                    Component.translatable("message.fengliang.ice_cream.bonus_mood"), false);
         } else {
-            player.displayClientMessage(Component.literal("你感觉变得幸运了"), false);
+            player.displayClientMessage(
+                    Component.translatable("message.fengliang.ice_cream.bonus_lucky"), false);
         }
     }
 }

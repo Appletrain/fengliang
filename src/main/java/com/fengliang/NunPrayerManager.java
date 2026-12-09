@@ -1,6 +1,7 @@
 package com.fengliang;
 
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -58,6 +59,11 @@ public final class NunPrayerManager {
 
     public static UUID nunOf(UUID target) {
         return TARGET_TO_NUN.get(target);
+    }
+
+    /** 当前所有处于祷告中的修女 UUID 快照（供全局失角兜底清理遍历）。 */
+    public static Set<UUID> prayingNuns() {
+        return Set.copyOf(NUN_TO_TARGET.keySet());
     }
 
     public static void clear() {

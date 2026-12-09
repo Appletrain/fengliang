@@ -6,7 +6,6 @@ import com.fengliang.network.MushroomPlantCountS2CPayload;
 import com.fengliang.network.NunPrayerTargetS2CPayload;
 import com.fengliang.network.PerformerAbilityPayload;
 import com.fengliang.network.PerformerPickTargetC2SPayload;
-import com.fengliang.network.PerformerPuppetS2CPayload;
 import com.fengliang.network.PerformerSelectTargetC2SPayload;
 import com.fengliang.network.PerformerStatusS2CPayload;
 import com.fengliang.network.RollerSkaterDashPayload;
@@ -31,8 +30,6 @@ public final class FengLiangNetwork {
                 PerformerPickTargetC2SPayload.ID, PerformerPickTargetC2SPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(
                 PerformerStatusS2CPayload.ID, PerformerStatusS2CPayload.CODEC);
-        PayloadTypeRegistry.playS2C().register(
-                PerformerPuppetS2CPayload.ID, PerformerPuppetS2CPayload.CODEC);
         // 「雨爱」词条解锁：只发给持有者，让他本地的词条列表出现该词条。
         PayloadTypeRegistry.playS2C().register(
                 YuaiRevealS2CPayload.ID, YuaiRevealS2CPayload.CODEC);

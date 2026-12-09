@@ -55,7 +55,6 @@ public final class CleanerInstinctColor {
 
     public static void register() {
         CommonInstinctEvents.ALIVE_COMMON_BEFORE_EVENT.register(CleanerInstinctColor::resolve);
-        CommonInstinctEvents.SPECTATOR_COMMON_EVENT.register(CleanerInstinctColor::resolve);
     }
 
     private static TrueFalseAndCustomResult<Integer> resolve(@NotNull LocalPlayer viewer,

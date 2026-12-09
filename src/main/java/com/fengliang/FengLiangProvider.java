@@ -5,7 +5,7 @@ import com.habitrain.core.api.role.v2.RoleExtensionRegistrar;
 
 /**
  * 唯一 provider 入口：把修女、King、冰淇莉、棉花管理员、静默猎手、更好的 Dream、
- * 棉花搬运工、表演者、胆小鬼、清洁工、旱冰运动员、养菇人十二个角色模块装订进同一本书。
+ * 棉花搬运工、表演者、胆小鬼、清洁工、旱冰运动员十一个角色模块装订进同一本书。
  *
  * <p>每个角色模块只负责自己的 RoleDefinition/hooks/state；
  * 这里保持一个 provider 事务、一个 provider ID、一个客户端握手。

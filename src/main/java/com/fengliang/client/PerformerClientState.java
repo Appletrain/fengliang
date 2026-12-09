@@ -1,12 +1,10 @@
 package com.fengliang.client;
 
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
+import com.fengliang.network.PerformerStatusS2CPayload;
 
 /**
- * 客户端缓存的表演者状态。只由 {@code PerformerStatusS2CPayload} 更新，
- * 背包头像界面与 HUD 三行都读这里，避免依赖 CCA 同步包到达的时机。
+ * 客户端缓存的表演者个人状态，由 {@link PerformerStatusS2CPayload} 定向更新，
+ * 并在退出/断线与对局开始时重置。
  */
 public final class PerformerClientState {
 
@@ -16,38 +14,20 @@ public final class PerformerClientState {
     public static volatile int recordSeconds;
     public static volatile int playbackSeconds;
     public static volatile boolean hasReadyRecording;
-    public static volatile List<String> playerNames = List.of();
 
     private PerformerClientState() {
     }
 
-    public static void accept(String data) {
-        if (data == null) {
+    public static void accept(PerformerStatusS2CPayload payload) {
+        if (payload == null) {
             return;
         }
-        String[] parts = data.split("\\|", -1);
-        if (parts.length < 7) {
-            return;
-        }
-        performer = "1".equals(parts[0]);
-        targetName = parts[1];
-        try {
-            cooldownSeconds = Math.max(0, Integer.parseInt(parts[2]));
-            recordSeconds = Math.max(0, Integer.parseInt(parts[3]));
-            playbackSeconds = Math.max(0, Integer.parseInt(parts[4]));
-        } catch (NumberFormatException ignored) {
-            // 保留上一次的有效值
-        }
-        hasReadyRecording = "1".equals(parts[5]);
-        List<String> names = new ArrayList<>();
-        if (!parts[6].isEmpty()) {
-            for (String name : Arrays.asList(parts[6].split(","))) {
-                if (!name.isBlank()) {
-                    names.add(name);
-                }
-            }
-        }
-        playerNames = names;
+        performer = payload.performer();
+        targetName = payload.targetName();
+        cooldownSeconds = Math.max(0, payload.cooldownSeconds());
+        recordSeconds = Math.max(0, payload.recordSeconds());
+        playbackSeconds = Math.max(0, payload.playbackSeconds());
+        hasReadyRecording = payload.hasReadyRecording();
     }
 
     public static void clear() {
@@ -57,6 +37,5 @@ public final class PerformerClientState {
         recordSeconds = 0;
         playbackSeconds = 0;
         hasReadyRecording = false;
-        playerNames = List.of();
     }
 }

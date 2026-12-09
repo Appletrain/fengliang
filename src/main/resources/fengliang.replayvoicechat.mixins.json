@@ -1,0 +1,12 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "com.fengliang.mixin.client",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "ReplayVoiceGameModeMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

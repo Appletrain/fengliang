@@ -1,5 +1,9 @@
 package com.fengliang.client;
 
+import com.fengliang.CleanerProvider;
+import com.fengliang.MushroomConstants;
+import com.fengliang.PerformerConstants;
+import com.fengliang.PerformerProvider;
 import com.fengliang.PerformerPuppetEntity;
 import io.wifi.starrailexpress.api.InstinctType;
 import io.wifi.starrailexpress.api.SRERole;
@@ -11,78 +15,75 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
- * 皮套的「透视」配色：<b>按观察者自己的透视规则给皮套上「平民色」</b>。
- *
- * <p><b>为什么需要这个类</b>：上游 {@code InstinctManager.getInstinctHighlight} 的着色主分支是
- * {@code target instanceof Player}，皮套不是 Player，于是永远落到兜底，
- * 拿不到任何与真人同源的配色。
- *
- * <p><b>不能无脑 return custom</b>：上游的判定顺序是「先跑 BEFORE 事件 → 返回 custom 就<b>立刻返回颜色</b>
- * → 否则才走到 {@code if (!isInstinctEnabled()) return empty}」。早先这里无条件返回平民绿，
- * 等于把「透视是否开启」这道闸门整个绕过，表现就是皮套<b>常驻发绿光</b>。
- * 现在未开透视一律 {@code pass()}，交还上游让那道闸门生效。
- *
- * <p><b>颜色怎么来</b>：把皮套当作「职业 = 平民」的真人，跑观察者自己的那条规则 ——
- * 与上游第 523~666 行完全同构：
- * <ul>
- *   <li>{@code NONE} → 看不见（返回 {@code no()}）；</li>
- *   <li>{@code TARGET_ROLE_COLOR} → 目标职业色，即 {@code TMMRoles.CIVILIAN.color()}；</li>
- *   <li>{@code OBSERVER_ROLE_COLOR} → 观察者自己的职业色（例：小丑 = 186,85,211 紫）；</li>
- *   <li>{@code CUSTOM} → {@code InstinctType.getColor()}；</li>
- *   <li>{@code KILLER_INSTINCT} / {@code DEFAULT} / 其余 → 平民色（皮套固定按平民，杀手看到的就是平民色）。</li>
- * </ul>
- *
- * <p>{@code customWithFunction} 需要真实的 target 参与计算，皮套不是 Player，
- * 这里用 {@code null} 试算并整段 try/catch，失败即回落平民色。
- *
- * <p><b>为什么走事件而不是 mixin</b>：上游已留扩展点 {@code ALIVE_COMMON_BEFORE_EVENT} /
- * {@code SPECTATOR_COMMON_EVENT}，拿到 {@code isCustom()} 就立即返回，零侵入。
+ * 皮套的透视配色：存活视角按观察者自己的规则视作平民，旁观视角直接返回表演者职业色。
  */
 public final class PerformerInstinctColor {
 
-    /** 平民职业拿不到有效颜色时的兜底：与上游平民绿的观感一致。 */
+    private static final Logger LOGGER = LoggerFactory.getLogger("fengliang-performer-instinct");
     private static final int CIVILIAN_FALLBACK_COLOR = 0xFF55FF55;
 
     private PerformerInstinctColor() {
     }
 
     public static void register() {
-        CommonInstinctEvents.ALIVE_COMMON_BEFORE_EVENT.register(PerformerInstinctColor::resolve);
-        CommonInstinctEvents.SPECTATOR_COMMON_EVENT.register(PerformerInstinctColor::resolve);
+        CommonInstinctEvents.ALIVE_COMMON_BEFORE_EVENT.register(PerformerInstinctColor::resolveAlive);
+        CommonInstinctEvents.SPECTATOR_COMMON_EVENT.register(PerformerInstinctColor::resolveSpectator);
     }
 
-    private static TrueFalseAndCustomResult<Integer> resolve(@NotNull LocalPlayer viewer,
+    private static TrueFalseAndCustomResult<Integer> resolveSpectator(@NotNull LocalPlayer viewer,
             @Nullable Entity target, boolean instinctOn) {
         if (!(target instanceof PerformerPuppetEntity)) {
             return TrueFalseAndCustomResult.pass();
         }
-        // 透视没开：不参与，交还上游 —— getInstinctHighlight 自己的 isInstinctEnabled 闸门会给出「无高亮」。
+        if (!instinctOn) {
+            return TrueFalseAndCustomResult.pass();
+        }
+        // 死亡平民旁观者不受生前 NONE 透视权限限制，可直接以表演者职业色识别皮套。
+        return TrueFalseAndCustomResult.custom(0xFF000000 | PerformerConstants.ROLE_COLOR);
+    }
+
+    private static TrueFalseAndCustomResult<Integer> resolveAlive(@NotNull LocalPlayer viewer,
+            @Nullable Entity target, boolean instinctOn) {
+        if (!(target instanceof PerformerPuppetEntity)) {
+            return TrueFalseAndCustomResult.pass();
+        }
         if (!instinctOn) {
             return TrueFalseAndCustomResult.pass();
         }
 
         SRERole viewerRole = viewerRole(viewer);
         if (viewerRole == null) {
-            // 无职业信息（大厅/未分配）：按「能看平民」处理，避免皮套完全不显示。
             return TrueFalseAndCustomResult.custom(civilianColor());
         }
+        // 表演者本人开直觉以职业紫识别自己的皮套。
+        if (PerformerProvider.ID.equals(viewerRole.identifier())) {
+            return TrueFalseAndCustomResult.custom(0xFF000000 | PerformerConstants.ROLE_COLOR);
+        }
+        // 清洁工直觉仅透视尸体，不透视任何活人（皮套同样隐藏，避免暴露）。
+        if (CleanerProvider.isLocalCleaner(viewer)) {
+            return TrueFalseAndCustomResult.no();
+        }
+        // 养菇人直觉对活人显示纯灰，皮套应与真实活人保持一致。
+        if (MushroomConstants.isMushroomGrower(viewer)) {
+            return TrueFalseAndCustomResult.custom(MushroomGrowerInstinctColor.LIVING_COLOR);
+        }
 
-        // 走到这里 instinctOn 一定为 true，取「开透视时观察者看目标」的那条规则。
         InstinctType type = viewerRole.getToggledOnInstinctType();
         if (type == null) {
             type = InstinctType.DEFAULT;
         }
-        // customWithFunction 需要 target 参与计算；皮套不是 Player，用 null 试算，失败回落。
         if (type.isCustomWithFunction()) {
             try {
                 InstinctType resolved = type.getTrueInstinct(viewer, null, viewerRole, TMMRoles.CIVILIAN);
                 if (resolved != null) {
                     type = resolved;
                 }
-            } catch (Throwable ignored) {
-                // 计算失败就按默认方式处理
+            } catch (RuntimeException e) {
+                LOGGER.debug("Fallback to default instinct for performer puppet", e);
             }
         }
 
@@ -96,7 +97,6 @@ public final class PerformerInstinctColor {
             int color = type.getColor();
             return TrueFalseAndCustomResult.custom(color == 0 ? civilianColor() : color);
         }
-        // TARGET_ROLE_COLOR / KILLER_INSTINCT / DEFAULT：皮套一律按平民上色。
         return TrueFalseAndCustomResult.custom(civilianColor());
     }
 
@@ -107,12 +107,6 @@ public final class PerformerInstinctColor {
         return SREClient.gameComponent.getRole(viewer);
     }
 
-    /**
-     * 上游平民阵营的职业色。
-     *
-     * <p>{@code TMMRoles} 是静态表，正常情况下取到的是上游定义的平民色；
-     * 万一为空或未配色，退回常量绿，绝不让渲染路径抛异常。
-     */
     private static int civilianColor() {
         return roleColor(TMMRoles.CIVILIAN);
     }
