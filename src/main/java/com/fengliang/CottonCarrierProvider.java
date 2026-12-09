@@ -46,7 +46,9 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.phys.EntityHitResult;
+import org.agmas.noellesroles.game.roles.killer.dream.DreamHealthComponent;
 import org.agmas.noellesroles.init.ModEffects;
 
 import java.util.ArrayList;
@@ -61,7 +63,15 @@ import java.util.concurrent.ConcurrentHashMap;
  *
  * <p>被动：每次实际受到伤害或吃下熟鸡肉/西瓜片获得速度 +1 级（最高 V 级），刷新 10 秒。
  * 连续蹲下满 5 秒（每 tick 校验连续潜行，松开 1 tick 即重置）获得 1 个棉花（白色染料）；
- * 手持棉花对其他存活玩家右键交付，令对方 +1 金币。
+ * 手持棉花对其他存活玩家右键交付，令对方 +3 金币。
+ *
+ * <p>2026-12-09 用户口径新增：
+ * <ul>
+ *   <li>商店两件商品统一 <b>88</b> 金币；</li>
+ *   <li>每受一次原版伤害，扣 <b>1 点虚拟血量</b>（完整沿用上游 {@link DreamHealthComponent}：
+ *       上限、脱战回复节奏与归零致死都与 Dream 一致）并在脚下掉 1 份棉花；</li>
+ *   <li>死亡时在死亡地点生成 <b>10 份棉花</b>。</li>
+ * </ul>
  */
 public final class CottonCarrierProvider {
 
@@ -78,6 +88,19 @@ public final class CottonCarrierProvider {
     private static final int CROUCH_REQUIRED_TICKS = 5 * 20;
     /** 兜底扫描间隔（捕获管理员指令直接赋职业的情况）。 */
     private static final int DISCOVERY_INTERVAL_TICKS = 20;
+    /** 商店两件商品统一价格（2026-12-09 用户口径：88）。 */
+    private static final int SHOP_PRICE = 88;
+    /** 交出一朵棉花给对方的金币数（2026-12-09 用户口径：1 → 3）。 */
+    private static final int COTTON_GIFT_COINS = 3;
+    /** 每受一次原版伤害掉落的棉花数。 */
+    private static final int COTTON_DROP_PER_HURT = 1;
+    /** 死亡时在死亡地点生成的棉花数。 */
+    private static final int COTTON_DROP_ON_DEATH = 10;
+    /** 每受一次原版伤害扣除的虚拟血量点数（照 Dream：一次 1 点）。 */
+    private static final int COTTON_HEALTH_DAMAGE = 1;
+    /** 虚拟血量致死原因 id（与上游 Dream 武器一致，用自定义 id 而非原版伤害类型）。 */
+    private static final ResourceLocation COTTON_DEATH_REASON =
+            ResourceLocation.fromNamespaceAndPath(MOD_ID, "cotton_carrier");
 
     /** 当前对局中拥有棉花搬运工身份的在线玩家 UUID（仅 O(1) 遍历）。 */
     private static final Set<UUID> CARRIERS = ConcurrentHashMap.newKeySet();
@@ -143,6 +166,7 @@ public final class CottonCarrierProvider {
                 .build());
 
         ServerLivingEntityEvents.AFTER_DAMAGE.register(CottonCarrierProvider::onDamage);
+        ServerLivingEntityEvents.AFTER_DEATH.register(CottonCarrierProvider::onDeath);
         UseEntityCallback.EVENT.register(CottonCarrierProvider::onUseEntity);
         ServerTickEvents.END_SERVER_TICK.register(CottonCarrierProvider::onServerTick);
         OnGameStarted.EVENT.register(level -> CROUCH_TICKS.clear());
@@ -164,10 +188,10 @@ public final class CottonCarrierProvider {
         List<ShopEntry> entries = new ArrayList<>();
         entries.add(new ShopEntry(
                 named(new ItemStack(Items.COOKED_CHICKEN), "item.fengliang.shop.fried_chicken"),
-                100, ShopEntry.Type.TOOL));
+                SHOP_PRICE, ShopEntry.Type.TOOL));
         entries.add(new ShopEntry(
                 named(new ItemStack(Items.MELON_SLICE), "item.fengliang.shop.watermelon"),
-                100, ShopEntry.Type.TOOL));
+                SHOP_PRICE, ShopEntry.Type.TOOL));
         return entries;
     }
 
@@ -188,9 +212,41 @@ public final class CottonCarrierProvider {
         if (blocked || damage <= 0.0F) {
             return;
         }
-        if (entity instanceof ServerPlayer player && isActive(player)) {
-            grantSpeed(player);
+        if (!(entity instanceof ServerPlayer player) || !isActive(player)) {
+            return;
         }
+        grantSpeed(player);
+        // 2026-12-09 新增：每受一次原版伤害，掉 1 份棉花 + 虚拟血量 -1。
+        Block.popResource(player.level(), player.blockPosition(),
+                new ItemStack(Items.WHITE_DYE, COTTON_DROP_PER_HURT));
+        applyCottonHealthDamage(player, source);
+    }
+
+    /**
+     * 虚拟血量：一次原版伤害扣 {@link #COTTON_HEALTH_DAMAGE} 点。
+     *
+     * <p>直接复用上游 {@link DreamHealthComponent}，因此上限（{@code dreamMaxHealth}）、
+     * 脱战回复节奏与归零后 {@code GameUtils.killPlayer} 致死全部与 Dream 相同；
+     * 该组件自带同步，Dream 的血条渲染（{@code OnRenderRoleName} 附带渲染）也会自动给搬运工显示。
+     */
+    private static void applyCottonHealthDamage(ServerPlayer player, DamageSource source) {
+        DreamHealthComponent health = DreamHealthComponent.KEY.maybeGet(player).orElse(null);
+        if (health == null || health.baseHealth <= 0) {
+            return;
+        }
+        ServerPlayer attacker = source.getEntity() instanceof ServerPlayer other && other != player
+                ? other
+                : null;
+        health.hurt(attacker, COTTON_HEALTH_DAMAGE, COTTON_DEATH_REASON);
+    }
+
+    /** 2026-12-09 新增：搬运工死亡时在死亡地点生成 10 份棉花。 */
+    private static void onDeath(LivingEntity entity, DamageSource source) {
+        if (!(entity instanceof ServerPlayer player) || !hasCarrierRole(player)) {
+            return;
+        }
+        Block.popResource(player.level(), player.blockPosition(),
+                new ItemStack(Items.WHITE_DYE, COTTON_DROP_ON_DEATH));
     }
 
     private static void onServerTick(MinecraftServer server) {
@@ -259,7 +315,7 @@ public final class CottonCarrierProvider {
 
         held.shrink(1);
         actor.inventoryMenu.broadcastChanges();
-        targetShop.addToBalance(1);
+        targetShop.addToBalance(COTTON_GIFT_COINS);
 
         actor.level().playSound(null, target.getX(), target.getY(), target.getZ(),
                 SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.4F, 1.3F);
@@ -278,8 +334,12 @@ public final class CottonCarrierProvider {
                 MobEffects.MOVEMENT_SPEED, SPEED_TICKS, level - 1, false, true, true));
     }
 
-    private static boolean isActive(ServerPlayer player) {
-        if (SRE.isLobby || !GameUtils.isPlayerAliveAndSurvival(player)) {
+    /**
+     * 只按「当前是否持有搬运工身份 + 对局进行中」判断，不要求存活。
+     * 死亡事件里玩家已经不算 alive，所以死亡掉落不能走 {@link #isActive(ServerPlayer)}。
+     */
+    private static boolean hasCarrierRole(ServerPlayer player) {
+        if (SRE.isLobby) {
             return false;
         }
         SREGameWorldComponent game = SREGameWorldComponent.KEY.get(player.level());
@@ -288,5 +348,9 @@ public final class CottonCarrierProvider {
         }
         SRERole role = game.getRole(player);
         return role != null && ID.equals(role.getIdentifier());
+    }
+
+    private static boolean isActive(ServerPlayer player) {
+        return GameUtils.isPlayerAliveAndSurvival(player) && hasCarrierRole(player);
     }
 }

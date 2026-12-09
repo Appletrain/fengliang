@@ -148,7 +148,9 @@ public final class CleanerProvider {
                         .objectivesKey("role.fengliang.cleaner.objectives")
                         .build())
                 .faction(RoleFactionProfile.builder()
-                        .notNeutral()
+                        // 2026-12-09 用户口径：与上游秃鹫一致，「中立 = 开」+「杀手中立 = 开」。
+                        // 详见 MushroomGrowerProvider 的同处注释（notNeutral 会被 core 写回 isNeutrals=false）。
+                        .neutral()
                         .neutralForKiller()
                         .build())
                 .spawn(RoleSpawnProfile.builder()

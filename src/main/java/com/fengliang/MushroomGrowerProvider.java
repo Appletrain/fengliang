@@ -54,7 +54,12 @@ public final class MushroomGrowerProvider {
                         .objectivesKey("role.fengliang.mushroom_grower.objectives")
                         .build())
                 .faction(RoleFactionProfile.builder()
-                        .notNeutral()
+                        // 2026-12-09 用户口径：与上游秃鹫（Vulture）完全一致 ——「中立 = 开」+
+                        // 「杀手中立 = 开」。core 的 RoleRuntimeOverlayApplier 会先 setNeutralForKiller
+                        // 再 setNeutrals(neutral)，旧的 notNeutral() 会把副作用写回 false，导致
+                        // 上游按「非中立」渲染：HUD 出杀手刀标、结算头像落进平民列。显式 neutral() 后
+                        // isNeutrals 恒为 true，图标与结算分栏都跟上秃鹫。
+                        .neutral()
                         .neutralForKiller()
                         .build())
                 .spawn(RoleSpawnProfile.builder()

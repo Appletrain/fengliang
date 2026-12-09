@@ -43,9 +43,9 @@ public final class RoleRuntimeFix {
             new Spec(id("cotton_carrier"), true, false, false, false, false, 1, 8000),
             new Spec(id("performer"), false, true, false, false, false, 1, 8000),
             new Spec(id("coward"), true, false, false, false, false, 1, 8000),
-            new Spec(id("corpse_cleaner"), false, false, true, false, false, 1, 4000),
+            new Spec(id("corpse_cleaner"), false, false, true, true, false, 1, 4000),
             new Spec(id("roller_skater"), true, false, false, false, false, 1, 6000),
-            new Spec(id("mushroom_grower"), false, false, true, false, false, 1, 6000));
+            new Spec(id("mushroom_grower"), false, false, true, true, false, 1, 6000));
 
     private static final List<SRERole> TRACKED = new CopyOnWriteArrayList<>();
     /** 需要持续守护杀手中立心情（FAKE + 浅粉）的单例角色集合（清洁工与养菇人）。 */
