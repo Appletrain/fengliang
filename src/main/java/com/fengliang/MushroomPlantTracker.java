@@ -9,11 +9,11 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 「谁种下了哪些蘑菇」的服务端权威计数（只读查询不分配空集合，销毁即刻推送计数）。
@@ -35,8 +35,20 @@ public final class MushroomPlantTracker {
         }
     }
 
-    private static final Map<UUID, Set<UUID>> SPORE_PLANTS = new HashMap<>();
-    private static final Map<UUID, Set<UUID>> BOMB_PLANTS = new HashMap<>();
+    /**
+     * 名额表：玩家 UUID → 其名下存活蘑菇实体 UUID。
+     *
+     * <p>用 {@link ConcurrentHashMap} 是因为实体的 {@code remove()}（含区块卸载、
+     * 对局结束清场、停服）与断线/切图回调可能不总在同一线程；换成并发容器后，
+     * 这些路径并发读写也不会产生结构性破坏。
+     *
+     * <p>**玩家断线时有意不清表**：场上蘑菇仍然存在，若断线即释放名额，
+     * 玩家重连后就能凭「重新种一轮」突破每人 3 个的上限。真正的释放点是
+     * {@code GrowingMushroomEntity#remove} / {@code SporeBombEntity#remove}，
+     * 以及开局 / 对局结束 / 停服的 {@link #clearAll()}。
+     */
+    private static final Map<UUID, Set<UUID>> SPORE_PLANTS = new ConcurrentHashMap<>();
+    private static final Map<UUID, Set<UUID>> BOMB_PLANTS = new ConcurrentHashMap<>();
 
     private MushroomPlantTracker() {
     }

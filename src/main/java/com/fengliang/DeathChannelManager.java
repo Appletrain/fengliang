@@ -42,6 +42,8 @@ public final class DeathChannelManager {
     private static volatile Set<UUID> SPECTATORS = Set.of();
     /** 反射桥，懒加载；停服时重置，避免单人/局域网重进世界持有失效 API。 */
     private static volatile VoiceBridge BRIDGE;
+    /** 桥接解析失败只告警一次，避免每秒重试刷满日志。 */
+    private static volatile boolean BRIDGE_WARNED;
 
     private DeathChannelManager() {
     }
@@ -75,6 +77,7 @@ public final class DeathChannelManager {
             LAST_TOGGLE_TICK.clear();
             SPECTATORS = Set.of();
             BRIDGE = null;
+            BRIDGE_WARNED = false;
         });
 
         ServerTickEvents.END_SERVER_TICK.register(server -> {
@@ -207,7 +210,13 @@ public final class DeathChannelManager {
                         api,
                         groupId);
             } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
-                LOGGER.debug("Simple Voice Chat bridge not ready yet: {}", e.getMessage());
+                if (!BRIDGE_WARNED) {
+                    BRIDGE_WARNED = true;
+                    LOGGER.warn("Simple Voice Chat / TrainVoicePlugin unavailable, "
+                            + "death-channel opt-out disabled: {}", e.toString());
+                } else {
+                    LOGGER.debug("Simple Voice Chat bridge still unavailable: {}", e.getMessage());
+                }
                 return null;
             }
         }

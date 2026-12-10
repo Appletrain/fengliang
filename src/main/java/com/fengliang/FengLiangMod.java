@@ -130,7 +130,8 @@ public final class FengLiangMod implements ModInitializer {
                 changed |= initOrRepairConfigEntry(entries, MushroomConstants.ROLE_ID, 6000, 1);
             }
         } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
-            LOGGER.debug("SpawnInfoConfig reflection skipped: {}", e.getMessage());
+            // 上游 SpawnInfoConfig 结构变更时必须能看见，否则角色刷新会静默失效。
+            LOGGER.warn("SpawnInfoConfig unavailable, spawn config left untouched: {}", e.toString());
         }
         return changed;
     }
@@ -183,7 +184,7 @@ public final class FengLiangMod implements ModInitializer {
             Object handler = configType.getField("HANDLER").get(null);
             handler.getClass().getMethod("save").invoke(handler);
         } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
-            LOGGER.debug("SpawnInfoConfig save skipped: {}", e.getMessage());
+            LOGGER.warn("SpawnInfoConfig repair succeeded in memory but save failed: {}", e.toString());
         }
     }
 

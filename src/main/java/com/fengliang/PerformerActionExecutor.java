@@ -359,7 +359,8 @@ public final class PerformerActionExecutor {
             tracerConfigInstanceMethod = configClass.getMethod("instance");
             tracerConfigField = configClass.getField("gunTracerEffect");
         } catch (ReflectiveOperationException e) {
-            LOGGER.debug("NoellesRolesConfig.gunTracerEffect unavailable; defaulting to enabled", e);
+            // 只在首次解析失败时告警一次（tracerConfigResolved 已置位），避免逐帧刷屏。
+            LOGGER.warn("NoellesRolesConfig.gunTracerEffect unavailable; tracer effect defaults to on", e);
             tracerConfigInstanceMethod = null;
             tracerConfigField = null;
         } finally {

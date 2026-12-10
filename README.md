@@ -738,6 +738,42 @@ $env:JAVA_HOME = 'G:\Git\JAVA21'
 
 产物：`build/libs/fengliang-1.0.0.jar`，并复制为根目录的 `fengliang.jar`。
 
+## 安全与风险审计（2026-12-10）
+
+对成品 `fengliang-1.0.0.jar` 做过一次只读审计（解包 + 常量池解析 + 源码比对），结论留档：
+
+- **恶意代码：未发现。** 全 jar 204 个 class 的常量池里，`java/net/*`（Socket / URL / HttpClient）、
+  `FileOutputStream` / `FileWriter` / `java.nio.file.Files`、`Runtime` / `ProcessBuilder`、
+  `System.exit` / `getenv`、`URLClassLoader` / `defineClass` / `loadLibrary`、
+  `javax.crypto` / `MessageDigest` / `Base64` 的出现次数均为 **0**。
+- **无夹带。** jar 内 204 个 class 与 `build/classes/java/main` 一一对应，无多余类、无嵌套 jar、无 native 库；
+  资源仅 lang / models / textures / 一个合法 Vorbis `yuai.ogg`。
+- **唯一的外部能力是 3 处反射**：`TrainVoicePlugin`（死亡语音频道）、`SpawnInfoConfig`（角色刷新配置）、
+  `NoellesRolesConfig.gunTracerEffect`（枪火线开关）。三处均有 `try/catch` 降级，
+  失败只影响对应功能，不影响服务端启动。
+- **唯一的磁盘副作用**：`FengLiangMod.applySpawnFix()` 在 `SERVER_STARTED` 时若发现上游
+  `SpawnInfoConfig` 存在 `maxEnabledPlayer/minEnabledPlayer == 0` 这类非法值，会改为 `-1`
+  并调用上游 `save()` 落盘。**只在真的修了才写**（`if (repaired)`），不碰存档。
+
+### 版本耦合（真正的危险点）
+
+- 62 个 `@Mixin`（61 常驻 + 1 可选），`fengliang.mixins.json` 为 `required: true` /
+  `defaultRequire: 1`，依赖 `star_rail_express ~4.3.0`、`habitrain_core >=2.0.25`。
+- 上游只要改一个方法名或描述符，注入即失败 —— 表现为**服务端直接起不来**，不是功能降级。
+  上公共服前务必锁死上游版本并先开测服验证；升级上游后崩溃，优先怀疑这里。
+- 缓解措施：全仓 **0 个 `@Overwrite`、0 个 `@Redirect`**，统一用 MixinExtras 的
+  `@WrapMethod` / `@WrapOperation`，把与其他附属模组的冲突面压到最小。
+
+### 2026-12-10 防御性改动
+
+- `PerformerActionExecutor.resolveTracerConfigReflection()`：反射失败由 `debug` 提为 `warn`，
+  一次性输出，字段改名不再静默。
+- `FengLiangMod`：`SpawnInfoConfig` 读取失败 / 落盘失败的日志提为 `warn`。
+- `DeathChannelManager`：SVC 反射桥解析失败改为「仅首次 `warn`」（新增 `BRIDGE_WARNED`，
+  停服时随 `BRIDGE` 一起重置），避免每秒重试刷屏。
+- `MushroomPlantTracker`：两张名额表改用 `ConcurrentHashMap`，并补注释说明
+  **断线时有意不清表**（否则重连可刷名额）；真正的释放点是实体 `remove()` 与 `clearAll()`。
+
 ## 验证状态
 
 - 已完成：Gradle `clean build` 成功，jar 打包/重映射成功。
