@@ -7,8 +7,6 @@ import com.habitrain.core.api.role.v2.behavior.RoleHookContext;
 import com.habitrain.core.api.role.v2.behavior.RoleHooks;
 import com.habitrain.core.api.role.v2.behavior.RoleLifecycleHooks;
 import com.habitrain.core.api.role.v2.behavior.RoleScope;
-import com.habitrain.core.api.role.v2.book.RoleBookContent;
-import com.habitrain.core.api.role.v2.book.RoleBookPage;
 import com.habitrain.core.api.role.v2.definition.RoleCompatibilityProfile;
 import com.habitrain.core.api.role.v2.definition.RoleDefinition;
 import com.habitrain.core.api.role.v2.definition.RoleEconomyProfile;
@@ -69,15 +67,6 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 静默猎手 / Silent Hunter —— 警长阵营，冲刺型角色。
- *
- * <p>核心机制：
- * <ul>
- *   <li>登场获得轻灵（不与玩家碰撞）与鬼祟（8 格内杀手无法透视）。</li>
- *   <li>G 键水平冲刺 8 格；穿过 2 名及以上玩家时，本次冷却从 60 秒降为 30 秒。</li>
- *   <li>每完成 3 个任务获得 1 把飞刀；飞刀投掷与近战共享 8 秒冷却。</li>
- *   <li>能看见饮料盘/餐盘上的毒素粒子；只有自己可见。</li>
- *   <li>死亡时固定额外掉落 1 把普通左轮；身上携带的左轮/警长手枪按原类型掉落。</li>
- * </ul>
  */
 public final class SilentHunterProvider {
 
@@ -149,19 +138,14 @@ public final class SilentHunterProvider {
                 .spawn(RoleSpawnProfile.builder()
                         .defaultMax(1)
                         .enableChance(4000) // 40%
-                        // 不设人数门槛，与其余附属包角色保持一致。
                         .needPlayerCount(-1)
                         .maxPlayerCount(-1)
                         .build())
                 .compatibility(RoleCompatibilityProfile.builder()
                         .canBeRandomed()
                         .canSeeCoin()
-                        // canPickUpRevolver 默认 false：普通左轮与警长手枪都不能捡。
                         .occupiedRoleCount(1)
                         .build())
-                .book(RoleBookContent.of(RoleBookPage.of(
-                        Component.translatable("book.fengliang.silent_hunter.title"),
-                        Component.translatable("book.fengliang.silent_hunter.body"))))
                 .economy(RoleEconomyProfile.builder()
                         .live(SilentHunterProvider::shopEntries)
                         .build())
@@ -172,8 +156,6 @@ public final class SilentHunterProvider {
 
         silentHunterRole = RoleRuntimeFix.track(registrar.add(definition));
         if (silentHunterRole != null) {
-            // 明确禁止拾取枪械。RoleCompatibilityProfile 默认也是 false；
-            // 注意 Builder 只有 canPickUpRevolver() 这个“开启”方法，没有 false 重载。
             silentHunterRole.setCanPickUpRevolver(false);
         }
         configureTaskReward();
@@ -185,7 +167,6 @@ public final class SilentHunterProvider {
                         HUNTERS.add(player.getUUID());
                         LAST_DEATH_TICK.remove(player.getUUID());
                         setInitialCoins(player);
-                        // 放到下一 tick，避开随机词条分配，确保轻灵/鬼祟能与随机词条叠加。
                         MinecraftServer server = player.getServer();
                         if (server != null) {
                             server.execute(() -> {
@@ -207,7 +188,6 @@ public final class SilentHunterProvider {
 
                     @Override
                     public void onLost(ServerPlayer player, RoleHookContext ctx) {
-                        // 词条按需求保留；停止未完成的冲刺并移除身份登记，避免切职业后死亡仍掉落额外左轮。
                         UUID id = player.getUUID();
                         DASHES.remove(id);
                         HUNTERS.remove(id);
@@ -226,13 +206,11 @@ public final class SilentHunterProvider {
                 })
                 .build());
 
-        // 中央死亡流程：OnPlayerDeath 触发时背包仍完整，适合统计并清理携带的左轮。
         OnPlayerDeath.EVENT.register((player, deathReason) -> {
             if (player instanceof ServerPlayer serverPlayer) {
                 handleDeath(serverPlayer);
             }
         });
-        // 兜底：某些死亡路径不触发 OnPlayerDeath；LAST_DEATH_TICK 2 tick 窗口去重。
         ServerLivingEntityEvents.AFTER_DEATH.register((entity, damageSource) -> {
             if (entity instanceof ServerPlayer serverPlayer) {
                 handleDeath(serverPlayer);
@@ -252,8 +230,6 @@ public final class SilentHunterProvider {
             LAST_DEATH_TICK.remove(id);
         });
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> clearRoundState());
-        // 合并为一个 tick 回调：冲刺位移仍需每 tick（但空队列时立即返回），
-        // 枪械兜底自带 5 秒取模，这样每 tick 少一次事件分发。
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             tickDashes(server);
             sweepHunterGuns(server);
@@ -273,9 +249,6 @@ public final class SilentHunterProvider {
                 .setTaskRewardMessage("message.fengliang.silent_hunter.knife_reward");
     }
 
-    /**
-     * 与女仆咲夜商店里的飞刀使用同一个特殊模型：CustomModelData 1。
-     */
     private static ItemStack silentHunterKnife() {
         ItemStack stack = new ItemStack(org.agmas.noellesroles.init.ModItems.THROWING_KNIFE);
         stack.set(DataComponents.CUSTOM_MODEL_DATA, new CustomModelData(1));
@@ -425,7 +398,6 @@ public final class SilentHunterProvider {
         if (server == null) {
             return;
         }
-        // RoleSkill 会在 handler 返回后写入 60 秒冷却；这里下一 tick 再覆盖为 30 秒。
         server.execute(() -> {
             if (player.isRemoved() || !isSilentHunter(player) || !isGameRunning(player)) {
                 return;
@@ -469,7 +441,6 @@ public final class SilentHunterProvider {
 
     // ==================== 死亡掉落 ====================
 
-    /** 纯逻辑辅助：仅对 2 tick 内的重复死亡回调去重，不阻断原地复活后的再次死亡结算。 */
     public static boolean isDuplicateDeathTick(@Nullable Long lastDeathTick, long nowTick) {
         return lastDeathTick != null && Math.abs(nowTick - lastDeathTick) <= 2L;
     }
@@ -491,17 +462,11 @@ public final class SilentHunterProvider {
         }
 
         ServerLevel level = victim.serverLevel();
-        // 普通左轮由 SRE 的死亡掉落循环处理；这里把警长手枪也按原类型掉出来。
-        // 所有携带的左轮/警长手枪先手动掉出并清空，避免与固定 1 把叠加时重复。
         dropCarriedRevolvers(victim, level);
         spawnDrop(level, victim, new ItemStack(TMMItems.REVOLVER));
         DASHES.remove(id);
     }
 
-    /**
-     * 兜底清理：每 5 秒检查一次静默猎手的背包，发现禁用的枪械就直接掉到脚下。
-     * 主要应对 SRE 拾取判定偶尔失效、导致枪进入背包的情况。
-     */
     private static void sweepHunterGuns(MinecraftServer server) {
         if (server.getTickCount() % GUN_SWEEP_INTERVAL_TICKS != 0) {
             return;

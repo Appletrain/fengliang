@@ -2,8 +2,6 @@ package com.fengliang;
 
 import com.habitrain.core.api.role.v2.RoleExtensionRegistrar;
 import com.habitrain.core.api.role.v2.RoleKey;
-import com.habitrain.core.api.role.v2.book.RoleBookContent;
-import com.habitrain.core.api.role.v2.book.RoleBookPage;
 import com.habitrain.core.api.role.v2.definition.RoleCompatibilityProfile;
 import com.habitrain.core.api.role.v2.definition.RoleDefinition;
 import com.habitrain.core.api.role.v2.definition.RoleEconomyProfile;
@@ -25,7 +23,6 @@ import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
@@ -48,10 +45,6 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 棉花管理员。
- *
- * <p>平民阵营；商店 150 金币购买无耐久栓绳。栓绳只通过左键攻击玩家触发：
- * 造成非致死轻击（保留最低 1 点生命值，保留红闪/音效/击退与 {@code AFTER_DAMAGE} 事件）；
- * 仅在实际造成伤害时给攻击者 1 金币（每根累计最多 100 金币）并结算效果与 10 秒单目标冷却。
  */
 public final class CottonAdminProvider {
 
@@ -96,9 +89,6 @@ public final class CottonAdminProvider {
                         .canSeeCoin()
                         .occupiedRoleCount(1)
                         .build())
-                .book(RoleBookContent.of(RoleBookPage.of(
-                        Component.translatable("book.fengliang.cotton_admin.title"),
-                        Component.translatable("book.fengliang.cotton_admin.body"))))
                 .economy(RoleEconomyProfile.builder()
                         .live(() -> List.of(new ShopEntry(
                                 new ItemStack(ModItems.COTTON_LEAD),
@@ -224,10 +214,6 @@ public final class CottonAdminProvider {
         return InteractionResult.SUCCESS;
     }
 
-    /**
-     * 非致死轻击血量钳制：既保证最低 1.0F（绝不致死），又在因 1 HP 暂升至 2 HP 触发伤害事件后
-     * 封顶为 {@code Math.max(1.0F, healthBefore)}，防止目标带吸收/抗性/护甲减伤时被抽打反而回血。
-     */
     public static float clampNonLethalHealth(float healthBefore, float healthAfter, boolean raisedForFloor) {
         float floored = Math.max(1.0F, healthAfter);
         if (raisedForFloor) {

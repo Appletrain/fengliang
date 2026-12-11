@@ -9,19 +9,17 @@ import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
+import org.agmas.noellesroles.client.hud.CommonClientHudRenderer;
 
 /**
- * 修女右下角「正在为 XXX 祷告」（仅对局运行中、本地玩家仍为修女且存活时显示）。
- *
- * <p>锚定在上游 {@code UnifiedSkillHud} 上方（避免与「祷告 就绪/冷却」行重叠），
- * 并在本地玩家失去修女身份或对局结束时立即清理 {@link NunClientState}，防止换角后文字残留。
+ * 修女右下角「正在为 XXX 祷告」（对齐 SRE 5.0.0 {@link CommonClientHudRenderer#BOTTOM_RIGHT_HUD_LIFT}，避免与技能面板重叠）。
  */
 public final class NunHud {
 
     private static final int COLOR_TEXT = 0xFFFFF4DC;
     /** 与上游 UnifiedSkillHud 右侧文字边缘对齐（外边距 6px + 内边距 5px）。 */
     private static final int RIGHT_MARGIN = 11;
-    private static final int BASE_BOTTOM_MARGIN = 20;
+    public static final int BASE_BOTTOM_MARGIN = 20 + CommonClientHudRenderer.BOTTOM_RIGHT_HUD_LIFT;
     private static final int SKILL_ROW_HEIGHT = 13;
     private static final int SKILL_PANEL_PAD = 5;
     private static final int SKILL_PANEL_GAP = 4;
@@ -48,7 +46,7 @@ public final class NunHud {
 
     private static void render(GuiGraphics graphics) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || mc.options.hideGui) {
+        if (mc.player == null || mc.options.hideGui || mc.screen != null) {
             return;
         }
         if (SREClient.gameComponent == null || !SREClient.gameComponent.isRunning()) {

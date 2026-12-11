@@ -1,7 +1,7 @@
 {
   "required": false,
   "minVersion": "0.8",
-  "package": "com.fengliang.mixin.client",
+  "package": "com.fengliang.mixin_compat.replayvoicechat",
   "compatibilityLevel": "JAVA_21",
   "client": [
     "ReplayVoiceGameModeMixin"

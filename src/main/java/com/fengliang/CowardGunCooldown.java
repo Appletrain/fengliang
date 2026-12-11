@@ -2,23 +2,24 @@ package com.fengliang;
 
 import io.wifi.starrailexpress.index.TMMItems;
 import io.wifi.starrailexpress.index.tag.TMMItemTags;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import org.agmas.noellesroles.init.ModEffects;
 import org.agmas.noellesroles.init.ModItems;
 import org.jetbrains.annotations.Nullable;
 
 /**
  * 胆小鬼与镇静试剂「所有枪冷却 = 正常冷却 × 0.5」（两者互斥，不叠乘为 0.25）。
- *
- * <p>由 {@code ItemCooldownsMixin} 通过 {@code ServerItemCooldownsAccessor} 直接传入真实
- * {@link ServerPlayer}，覆盖不走 {@code GunShootPayload} 的全部枪械；同时对上游开局安全期锁定冷却
- * （{@code GameUtils#addItemCooldowns} 与 {@code ModEffects.SAFE_TIME}）做可重入豁免，防止提前开枪。
  */
 public final class CowardGunCooldown {
 
     private static final ThreadLocal<Integer> EXEMPT_DEPTH = new ThreadLocal<>();
+    private static final ResourceLocation LEGACY_VENGEANCE_DERRINGER_ID =
+            ResourceLocation.fromNamespaceAndPath("noellesroles", "vengeance_derringer");
 
     private CowardGunCooldown() {
     }
@@ -47,7 +48,7 @@ public final class CowardGunCooldown {
     /** 零分配判断 Item 是否为枪（无需构造临时 ItemStack）。 */
     @SuppressWarnings("deprecation")
     public static boolean isGun(@Nullable Item item) {
-        if (item == null) {
+        if (item == null || item == Items.AIR) {
             return false;
         }
         var holder = item.builtInRegistryHolder();
@@ -56,7 +57,7 @@ public final class CowardGunCooldown {
                 || isGunItem(item);
     }
 
-    /** 直接按 {@link ItemStack} 判定是否为枪（覆盖标签与 13 把扩展枪）。 */
+    /** 直接按 {@link ItemStack} 判定是否为枪（覆盖标签与全部扩展枪）。 */
     public static boolean isGunStack(@Nullable ItemStack stack) {
         if (stack == null || stack.isEmpty()) {
             return false;
@@ -67,19 +68,23 @@ public final class CowardGunCooldown {
     }
 
     private static boolean isGunItem(Item item) {
-        return item == ModItems.SHORT_SHOTGUN
+        if (item == ModItems.SHORT_SHOTGUN
                 || item == ModItems.BANDIT_REVOLVER
                 || item == ModItems.PATROLLER_REVOLVER
                 || item == ModItems.SHERIFF_REVOLVER
                 || item == ModItems.ONCE_REVOLVER
-                || item == ModItems.VENGEANCE_DERRINGER
                 || item == ModItems.EXECUTIONER_GUN
                 || item == ModItems.ZERO_ONE_FIVE_GUN
                 || item == ModItems.TRAPPER_NET_GUN
                 || item == ModItems.FAKE_REVOLVER
+                || item == TMMItems.REVOLVER
                 || item == TMMItems.SNIPER_RIFLE
                 || item == TMMItems.STANDARD_REVOLVER
-                || item == TMMItems.DERRINGER;
+                || item == TMMItems.DERRINGER) {
+            return true;
+        }
+        Item optionalVengeance = BuiltInRegistries.ITEM.getOptional(LEGACY_VENGEANCE_DERRINGER_ID).orElse(null);
+        return optionalVengeance != null && optionalVengeance != Items.AIR && item == optionalVengeance;
     }
 
     /** 纯计算接口：按给定冷却倍率缩放 tick（便于单元测试）。 */

@@ -1,0 +1,221 @@
+package com.fengliang;
+
+import com.fengliang.client.MushroomGrowerHud;
+import com.fengliang.client.NunHud;
+import com.fengliang.client.PerformerHud;
+import com.fengliang.client.RollerSkaterHud;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import org.junit.jupiter.api.Test;
+
+import java.io.DataInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * 自动化回归测试：覆盖语言键对齐、Mixin 包隔离、服务端纯类零客户端常量池泄漏与核心纯逻辑契约。
+ */
+class FengLiangRegressionTest {
+
+    private static final List<String> ALL_ROLE_PATHS = List.of(
+            "nun",
+            "king",
+            "ice_cream_li",
+            "cotton_admin",
+            "cotton_carrier",
+            "silent_hunter",
+            "better_dream",
+            "performer",
+            "coward",
+            "corpse_cleaner",
+            "roller_skater",
+            "mushroom_grower"
+    );
+
+    private static final Pattern PLACEHOLDER_PATTERN = Pattern.compile("%(?:\\d+\\$)?[sd]");
+
+    @Test
+    void langFilesHaveCompleteParityAndRequiredRoleKeys() throws IOException {
+        JsonObject zh = readJsonResource("/assets/fengliang/lang/zh_cn.json");
+        JsonObject en = readJsonResource("/assets/fengliang/lang/en_us.json");
+
+        Set<String> zhKeys = new LinkedHashSet<>();
+        for (Map.Entry<String, JsonElement> e : zh.entrySet()) {
+            zhKeys.add(e.getKey());
+        }
+        Set<String> enKeys = new LinkedHashSet<>();
+        for (Map.Entry<String, JsonElement> e : en.entrySet()) {
+            enKeys.add(e.getKey());
+        }
+        assertEquals(zhKeys, enKeys, "zh_cn.json 与 en_us.json 键集合必须完全一致");
+
+        for (String key : zhKeys) {
+            String zhVal = zh.get(key).getAsString();
+            String enVal = en.get(key).getAsString();
+            assertEquals(extractPlaceholders(zhVal), extractPlaceholders(enVal),
+                    "格式化占位符不一致: " + key);
+        }
+
+        for (String rolePath : ALL_ROLE_PATHS) {
+            assertTrue(zh.has("announcement.star.role." + rolePath), "缺少 announcement.star.role." + rolePath);
+            assertTrue(zh.has("announcement.star.goals." + rolePath), "缺少 announcement.star.goals." + rolePath);
+            assertTrue(zh.has("info.screen.roleid." + rolePath), "缺少 info.screen.roleid." + rolePath);
+            assertTrue(zh.has("info.screen.roleid." + rolePath + ".simple"),
+                    "缺少 info.screen.roleid." + rolePath + ".simple");
+        }
+        assertTrue(zh.has("death_reason.noellesroles.cotton_carrier"));
+    }
+
+    @Test
+    void mixinPackagesAreDisjointAndAllClassesExist() throws IOException {
+        JsonObject mainMixins = readJsonResource("/fengliang.mixins.json");
+        JsonObject replayMixins = readJsonResource("/fengliang.replayvoicechat.mixins.json");
+
+        String pkg1 = mainMixins.get("package").getAsString();
+        String pkg2 = replayMixins.get("package").getAsString();
+        assertFalse(pkg1.equals(pkg2) || pkg1.startsWith(pkg2 + ".") || pkg2.startsWith(pkg1 + "."),
+                "两个 Mixin 配置包路径不允许互相嵌套: " + pkg1 + " vs " + pkg2);
+
+        verifyMixinEntriesExist(pkg1, mainMixins);
+        verifyMixinEntriesExist(pkg2, replayMixins);
+    }
+
+    @Test
+    void serverAndCommonClassesDoNotReferenceClientOnlyPackages() throws IOException {
+        Path classesRoot = Path.of("build/classes/java/main");
+        assertTrue(Files.isDirectory(classesRoot), "未找到主类输出目录: " + classesRoot.toAbsolutePath());
+
+        List<String> leaks = new ArrayList<>();
+        try (var stream = Files.walk(classesRoot)) {
+            for (Path classFile : stream.filter(p -> p.toString().endsWith(".class")).toList()) {
+                String rel = classesRoot.relativize(classFile).toString().replace('\\', '/');
+                if (rel.startsWith("com/fengliang/client/")
+                        || rel.startsWith("com/fengliang/mixin/client/")
+                        || rel.startsWith("com/fengliang/mixin_compat/replayvoicechat/")) {
+                    continue;
+                }
+                for (String utf : readClassUtf8Constants(classFile)) {
+                    if (utf.contains("net/minecraft/client/")
+                            || utf.contains("com/fengliang/client/")) {
+                        leaks.add(rel + " -> " + utf);
+                    }
+                }
+            }
+        }
+        assertTrue(leaks.isEmpty(), "服务端/公共类存在客户端类泄漏（会导致专用服崩溃）: " + leaks);
+    }
+
+    @Test
+    void verifyCooldownHealthEngineAndHudMath() {
+        // 1. 胆小鬼与镇静剂枪械冷却减半（0.5x，且二者不叠乘为 0.25x）
+        assertEquals(600, CowardGunCooldown.scaleTicks(600, false, false));
+        assertEquals(300, CowardGunCooldown.scaleTicks(600, true, false));
+        assertEquals(300, CowardGunCooldown.scaleTicks(600, false, true));
+        assertEquals(300, CowardGunCooldown.scaleTicks(600, true, true));
+        assertEquals(1, CowardGunCooldown.scaleTicks(1, true, true));
+
+        assertFalse(CowardGunCooldown.isExempt());
+        CowardGunCooldown.pushExempt();
+        CowardGunCooldown.pushExempt();
+        assertTrue(CowardGunCooldown.isExempt());
+        CowardGunCooldown.popExempt();
+        assertTrue(CowardGunCooldown.isExempt());
+        CowardGunCooldown.popExempt();
+        assertFalse(CowardGunCooldown.isExempt());
+
+        // 2. 棉花管理员栓绳非致死钳制（最低 1.0 HP，且不因临时抬升回血）
+        assertEquals(1.0F, CottonAdminProvider.clampNonLethalHealth(1.0F, 1.8F, true), 1.0E-5F);
+        assertEquals(1.0F, CottonAdminProvider.clampNonLethalHealth(1.5F, 0.5F, false), 1.0E-5F);
+        assertEquals(9.0F, CottonAdminProvider.clampNonLethalHealth(10.0F, 9.0F, false), 1.0E-5F);
+
+        // 3. King 帝王引擎活跃期与缓慢清除判定
+        assertTrue(KingProvider.isEngineStillActive(2, false, 40L, 200L));
+        assertTrue(KingProvider.isEngineStillActive(0, true, 180L, 200L));
+        assertFalse(KingProvider.isEngineStillActive(0, true, 200L, 200L));
+        assertTrue(KingProvider.shouldRemoveEngineSlow(2, 40, 2, 40L));
+        assertFalse(KingProvider.shouldRemoveEngineSlow(0, 120, 2, 40L));
+        assertTrue(KingProvider.isDuplicateDeathTick(100L, 102L));
+        assertFalse(KingProvider.isDuplicateDeathTick(100L, 103L));
+
+        // 4. 旱冰运动员同 tick 推力跳过与右下角 HUD 抬升 34px（20 + 34 = 54）
+        assertTrue(RollerSkaterProvider.shouldSkipSameTickPush(50, 50));
+        assertFalse(RollerSkaterProvider.shouldSkipSameTickPush(51, 50));
+        assertEquals(54, NunHud.BASE_BOTTOM_MARGIN);
+        assertEquals(54, PerformerHud.BOTTOM_MARGIN);
+        assertEquals(54, MushroomGrowerHud.BOTTOM_MARGIN);
+        assertEquals(54, RollerSkaterHud.BOTTOM_MARGIN);
+        assertTrue(NunHud.computeBottomMargin(1, 0) > 54);
+    }
+
+    private static JsonObject readJsonResource(String path) throws IOException {
+        try (InputStream in = FengLiangRegressionTest.class.getResourceAsStream(path)) {
+            assertNotNull(in, "未找到资源文件: " + path);
+            String text = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+            return JsonParser.parseString(text).getAsJsonObject();
+        }
+    }
+
+    private static List<String> extractPlaceholders(String text) {
+        List<String> list = new ArrayList<>();
+        Matcher matcher = PLACEHOLDER_PATTERN.matcher(text);
+        while (matcher.find()) {
+            list.add(matcher.group());
+        }
+        return list;
+    }
+
+    private static void verifyMixinEntriesExist(String basePkg, JsonObject config) {
+        for (String section : List.of("mixins", "client")) {
+            if (!config.has(section)) {
+                continue;
+            }
+            for (JsonElement el : config.getAsJsonArray(section)) {
+                String relClass = "/" + (basePkg + "." + el.getAsString()).replace('.', '/') + ".class";
+                assertNotNull(FengLiangRegressionTest.class.getResource(relClass),
+                        "缺少编译后的 Mixin 类文件: " + relClass);
+            }
+        }
+    }
+
+    private static List<String> readClassUtf8Constants(Path classFile) throws IOException {
+        List<String> strings = new ArrayList<>();
+        try (DataInputStream in = new DataInputStream(Files.newInputStream(classFile))) {
+            int magic = in.readInt();
+            assertEquals(0xCAFEBABE, magic);
+            in.readUnsignedShort(); // minor
+            in.readUnsignedShort(); // major
+            int cpCount = in.readUnsignedShort();
+            for (int i = 1; i < cpCount; i++) {
+                int tag = in.readUnsignedByte();
+                switch (tag) {
+                    case 1 -> strings.add(in.readUTF());
+                    case 3, 4, 9, 10, 11, 12, 17, 18 -> in.skipBytes(4);
+                    case 5, 6 -> {
+                        in.skipBytes(8);
+                        i++;
+                    }
+                    case 7, 8, 16, 19, 20 -> in.skipBytes(2);
+                    case 15 -> in.skipBytes(3);
+                    default -> throw new IOException("Unknown constant pool tag " + tag + " in " + classFile);
+                }
+            }
+        }
+        return strings;
+    }
+}

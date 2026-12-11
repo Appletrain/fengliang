@@ -189,7 +189,7 @@ public final class FengLiangMod implements ModInitializer {
     }
 
     private static boolean canNunDropWreath(Player player) {
-        Item wreath = BuiltInRegistries.ITEM.get(NunProvider.WREATH_ID);
+        Item wreath = NunProvider.wreathItem();
         if (wreath == Items.AIR) {
             return false;
         }

@@ -3,8 +3,6 @@ package com.fengliang;
 import com.fengliang.network.RollerSkaterDashResultS2CPayload;
 import com.habitrain.core.api.role.v2.RoleExtensionRegistrar;
 import com.habitrain.core.api.role.v2.RoleKey;
-import com.habitrain.core.api.role.v2.book.RoleBookContent;
-import com.habitrain.core.api.role.v2.book.RoleBookPage;
 import com.habitrain.core.api.role.v2.definition.RoleCompatibilityProfile;
 import com.habitrain.core.api.role.v2.definition.RoleDefinition;
 import com.habitrain.core.api.role.v2.definition.RoleEconomyProfile;
@@ -35,6 +33,7 @@ import net.minecraft.world.phys.Vec3;
 import org.agmas.harpymodloader.component.WorldModifierComponent;
 import org.agmas.harpymodloader.modifiers.HMLModifiers;
 import org.agmas.harpymodloader.modifiers.SREModifier;
+import org.agmas.noellesroles.content.effects.TimeStopEffect;
 import org.agmas.noellesroles.init.ModEffects;
 
 import java.util.ArrayList;
@@ -44,15 +43,6 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 旱冰运动员（{@code noellesroles:roller_skater}，平民阵营）。
- *
- * <p>核心修复：
- * <ul>
- *   <li>滑行 tick 改用 {@link #isActive(ServerPlayer)} 校验，死亡切旁观立即退出，杜绝鬼魂撞晕活人；</li>
- *   <li>撞人仅遍历同维度存活非创造玩家（{@code dasher.serverLevel().players()}）；</li>
- *   <li>眩晕移除 {@code speed.removeModifiers()}（不再破坏角色移速属性或反向解减速），改为清速度药水 + 停疾跑 + 施加缓慢；</li>
- *   <li>C2S 请求增加眩晕检查（{@code MOVE_BANED/USED_BANED}）、对局运行中校验与 4-tick 限流防放大；</li>
- *   <li>消除重复推力 1~2 tick，并要求连续 4 tick 低速才结束惯性，避免偶发网络抖动误掐断滑行。</li>
- * </ul>
  */
 public final class RollerSkaterProvider {
 
@@ -85,9 +75,7 @@ public final class RollerSkaterProvider {
     }
 
     private static final class DashState {
-        /** 发起滑行的服务端 tick：跳过当帧 END_SERVER_TICK，避免同一 tick 覆写速度包导致少推 1 tick。 */
         final int startTick;
-        /** 剩余由后续 tick 维持推力的帧数（请求当帧已推过 1 次，故为 DASH_TICKS - 1）。 */
         int remainingPushTicks;
         final int expireTick;
         final Vec3 direction;
@@ -126,19 +114,6 @@ public final class RollerSkaterProvider {
                         .occupiedRoleCount(1)
                         .build())
                 .economy(RoleEconomyProfile.builder().build())
-                .book(RoleBookContent.of(
-                        RoleBookPage.of(
-                                Component.translatable("book.fengliang.roller_skater.intro.title"),
-                                Component.translatable("role.fengliang.roller_skater.simple")),
-                        RoleBookPage.of(
-                                Component.translatable("book.fengliang.roller_skater.detail.title"),
-                                Component.translatable("role.fengliang.roller_skater.description")),
-                        RoleBookPage.of(
-                                Component.translatable("book.fengliang.roller_skater.story.title"),
-                                Component.translatable("book.fengliang.roller_skater.story.body")),
-                        RoleBookPage.of(
-                                Component.translatable("book.fengliang.roller_skater.collab.title"),
-                                Component.translatable("book.fengliang.roller_skater.collab.body"))))
                 .maxSprintTime(MAX_SPRINT_TICKS)
                 .build();
 
@@ -195,19 +170,20 @@ public final class RollerSkaterProvider {
         int now = server.getTickCount();
         UUID id = player.getUUID();
 
-        // C2S 请求限流，防止 0 字节包触发 2 个 S2C 回包放大。
         Integer lastReq = LAST_REQUEST_TICK.get(id);
         if (lastReq != null && now >= lastReq && now - lastReq < REQUEST_RATE_LIMIT_TICKS) {
             return;
         }
         LAST_REQUEST_TICK.put(id, now);
 
-        // 安全期、眩晕、禁动或禁技状态下禁止发动滑行。
+        // 安全期、眩晕、禁动、禁技或时停状态下禁止发动滑行。
         if (player.hasEffect(ModEffects.SAFE_TIME)
                 || player.hasEffect(ModEffects.MOVE_BANED)
                 || player.hasEffect(ModEffects.USED_BANED)
                 || player.hasEffect(ModEffects.SKILL_BANED)
-                || player.hasEffect(ModEffects.SKILL_FREEZED)) {
+                || player.hasEffect(ModEffects.SKILL_FREEZED)
+                || (player.hasEffect(ModEffects.TIME_STOP)
+                        && !TimeStopEffect.canMovePlayers.contains(id))) {
             return;
         }
 
@@ -317,7 +293,6 @@ public final class RollerSkaterProvider {
         }
     }
 
-    /** 纯逻辑辅助：请求帧与 END_SERVER_TICK 同 tick 时跳过扣减，确保完整推送全部 3 个 tick。 */
     public static boolean shouldSkipSameTickPush(int now, int startTick) {
         return now == startTick;
     }
@@ -326,7 +301,6 @@ public final class RollerSkaterProvider {
         return Math.sqrt(vec.x * vec.x + vec.z * vec.z);
     }
 
-    /** 仅检测同维度、存活且非旁观/非创造玩家，排除携带「轻灵」的双方。 */
     private static boolean hitSomeone(ServerPlayer dasher) {
         if (!GameUtils.isPlayerAliveAndSurvival(dasher) || hasFeather(dasher)) {
             return false;
@@ -366,10 +340,6 @@ public final class RollerSkaterProvider {
         return FEATHER;
     }
 
-    /**
-     * 眩晕：禁移动/转向/使用、清速度药水与疾跑、附加 2 秒缓慢 I 并刹停。
-     * 不再调用 {@code speed.removeModifiers()}，避免破坏其他角色移速被动或反向解除更强减速。
-     */
     private static void stun(ServerPlayer player) {
         player.addEffect(new MobEffectInstance(ModEffects.MOVE_BANED, STUN_TICKS, 0, false, false, false));
         player.addEffect(new MobEffectInstance(ModEffects.TURN_BANED, STUN_TICKS, 0, false, false, false));

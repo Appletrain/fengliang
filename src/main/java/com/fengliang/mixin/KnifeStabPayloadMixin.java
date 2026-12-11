@@ -22,6 +22,10 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
+import org.agmas.noellesroles.content.effects.TimeStopEffect;
+import org.agmas.noellesroles.content.item.FakeKnifeItem;
+import org.agmas.noellesroles.content.item.NinjaKnifeItem;
+import org.agmas.noellesroles.init.ModEffects;
 import org.agmas.noellesroles.init.ModItems;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -29,14 +33,12 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * 匕首/飞刀命中表演者皮套的服务端权威校验。
- *
- * <p>优先级 950（晚于 900 的 {@link SilentHunterKnifeCooldownMixin}，早于上游默认 1000 的
- * {@code PuppeteerBodyKnifePayloadMixin}），完整校验存活、持刀、冷却、耐久与 3 格距离，
- * 并在有效命中时补齐音效、耐久消耗、挥手与冷却。
+ * 匕首/飞刀命中表演者皮套的服务端权威校验（对齐 SRE 5.0.0 {@code KnifeStabPayload} 与 {@code PuppeteerBodyKnifePayloadMixin}）。
  */
 @Mixin(value = KnifeStabPayload.Receiver.class, priority = 950)
 public abstract class KnifeStabPayloadMixin {
+
+    private static final double MAX_KNIFE_DISTANCE = 4.25D;
 
     private static final String FENGLIANG_RECEIVE =
             "receive(Lio/wifi/starrailexpress/network/original/KnifeStabPayload;"
@@ -50,11 +52,27 @@ public abstract class KnifeStabPayloadMixin {
         if (!(target instanceof PerformerPuppetEntity puppet)) {
             return;
         }
-        // 目标是本模组皮套：一律由此处权威收口，绝不落入上游无鉴权的 PuppeteerBodyKnifePayloadMixin。
+
+        SREGameWorldComponent game = SREGameWorldComponent.KEY.getNullable(player.level());
         boolean aliveOrCreative = player.isAlive() && !player.isSpectator()
                 && (GameUtils.isPlayerAliveAndSurvival(player) || player.isCreative());
-        if (!aliveOrCreative || puppet.distanceTo(player) > 3.0D
-                || !PerformerPlaybackManager.isPuppet(puppet)) {
+        if (!aliveOrCreative) {
+            ci.cancel();
+            return;
+        }
+        if (!player.isCreative()) {
+            if (game == null || !game.isRunning()
+                    || player.hasEffect(ModEffects.SAFE_TIME)
+                    || player.hasEffect(ModEffects.USED_BANED)
+                    || (player.hasEffect(ModEffects.TIME_STOP)
+                            && !TimeStopEffect.canMovePlayers.contains(player.getUUID()))) {
+                ci.cancel();
+                return;
+            }
+        }
+        if (puppet.distanceTo(player) > MAX_KNIFE_DISTANCE
+                || !PerformerPlaybackManager.isPuppet(puppet)
+                || !player.hasLineOfSight(puppet)) {
             ci.cancel();
             return;
         }
@@ -62,7 +80,15 @@ public abstract class KnifeStabPayloadMixin {
         ItemStack mainHand = player.getMainHandItem();
         ItemStack knife = isValidKnife(mainHand) ? mainHand
                 : (player.getOffhandItem().is(ModItems.THROWING_KNIFE) ? player.getOffhandItem() : ItemStack.EMPTY);
-        if (knife.isEmpty() || player.getCooldowns().isOnCooldown(knife.getItem())) {
+        if (knife.isEmpty()
+                || player.getCooldowns().isOnCooldown(knife.getItem())
+                || player.getCooldowns().isOnCooldown(TMMItems.KNIFE)) {
+            ci.cancel();
+            return;
+        }
+
+        SRERole role = game == null ? null : game.getRole(player);
+        if (!player.isCreative() && role != null && !role.onUseKnife(player)) {
             ci.cancel();
             return;
         }
@@ -84,8 +110,6 @@ public abstract class KnifeStabPayloadMixin {
             }
             player.swing(InteractionHand.MAIN_HAND);
             if (!player.isCreative()) {
-                SREGameWorldComponent game = SREGameWorldComponent.KEY.getNullable(player.level());
-                SRERole role = game == null ? null : game.getRole(player);
                 boolean exempt = role != null
                         && (TMMRoles.LOOSE_END.identifier().equals(role.identifier())
                                 || SpecialGameModeRoles.SUPER_LOOSE_END.identifier().equals(role.identifier()));
@@ -93,7 +117,10 @@ public abstract class KnifeStabPayloadMixin {
                     int cd = SilentHunterProvider.isSilentHunter(player)
                             ? SilentHunterProvider.KNIFE_COOLDOWN_TICKS
                             : GameConstants.ITEM_COOLDOWNS.getOrDefault(TMMItems.KNIFE, 600);
-                    player.getCooldowns().addCooldown(knife.getItem(), cd);
+                    player.getCooldowns().addCooldown(TMMItems.KNIFE, cd);
+                    if (knife.getItem() != TMMItems.KNIFE) {
+                        player.getCooldowns().addCooldown(knife.getItem(), cd);
+                    }
                 }
             }
         }
@@ -102,6 +129,9 @@ public abstract class KnifeStabPayloadMixin {
 
     private static boolean isValidKnife(ItemStack stack) {
         if (stack.isEmpty()) {
+            return false;
+        }
+        if (stack.getItem() instanceof FakeKnifeItem || stack.getItem() instanceof NinjaKnifeItem) {
             return false;
         }
         return stack.is(TMMItems.KNIFE)

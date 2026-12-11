@@ -2,12 +2,13 @@ package com.fengliang;
 
 import com.habitrain.core.api.role.v2.RoleExtensionRegistrar;
 import com.habitrain.core.api.role.v2.RoleKey;
-import com.habitrain.core.api.role.v2.book.RoleBookContent;
 import com.habitrain.core.api.role.v2.book.RoleBookPage;
+import com.habitrain.core.api.role.v2.book.RoleBookPatch;
 import com.habitrain.core.api.role.v2.definition.RoleCompatibilityProfile;
 import com.habitrain.core.api.role.v2.definition.RoleDefinition;
 import com.habitrain.core.api.role.v2.definition.RoleEconomyProfile;
 import com.habitrain.core.api.role.v2.definition.RoleFactionProfile;
+import com.habitrain.core.api.role.v2.definition.RolePatch;
 import com.habitrain.core.api.role.v2.definition.RolePresentation;
 import com.habitrain.core.api.role.v2.definition.RoleSpawnProfile;
 import io.wifi.starrailexpress.api.SRERole;
@@ -22,6 +23,8 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
+import org.agmas.noellesroles.content.effects.TimeStopEffect;
+import org.agmas.noellesroles.init.ModEffects;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -73,24 +76,22 @@ public final class PerformerProvider {
                 .economy(RoleEconomyProfile.builder()
                         .live(PerformerProvider::shopEntries)
                         .build())
-                .book(RoleBookContent.of(
-                        RoleBookPage.of(
-                                Component.translatable("book.fengliang.performer.intro.title"),
-                                Component.translatable("role.fengliang.performer.simple")),
-                        RoleBookPage.of(
-                                Component.translatable("book.fengliang.performer.detail.title"),
-                                Component.translatable("role.fengliang.performer.description")),
+                .maxSprintTime(Integer.MAX_VALUE)
+                .build();
+
+        performerRole = RoleRuntimeFix.track(registrar.add(definition));
+        performerRole.setCanSeeTime(true);
+
+        // 通过 RoleBookPatch.append 在保留标准简介/详情/商店页签的同时追加「故事」与「联动」页签。
+        registrar.modify(RolePatch.builder(KEY)
+                .book(RoleBookPatch.append(
                         RoleBookPage.of(
                                 Component.translatable("book.fengliang.performer.story.title"),
                                 Component.translatable("book.fengliang.performer.story.body")),
                         RoleBookPage.of(
                                 Component.translatable("book.fengliang.performer.collab.title"),
                                 Component.translatable("book.fengliang.performer.collab.body"))))
-                .maxSprintTime(Integer.MAX_VALUE)
-                .build();
-
-        performerRole = RoleRuntimeFix.track(registrar.add(definition));
-        performerRole.setCanSeeTime(true);
+                .build());
     }
 
     public static List<ShopEntry> shopEntries() {
@@ -141,10 +142,20 @@ public final class PerformerProvider {
         LAST_ACCEPTED_TARGET_TICK.clear();
     }
 
+    private static boolean isAbilityBlocked(ServerPlayer player) {
+        return player.hasEffect(ModEffects.SAFE_TIME)
+                || player.hasEffect(ModEffects.USED_BANED)
+                || player.hasEffect(ModEffects.SKILL_BANED)
+                || player.hasEffect(ModEffects.SKILL_FREEZED)
+                || (player.hasEffect(ModEffects.TIME_STOP)
+                        && !TimeStopEffect.canMovePlayers.contains(player.getUUID()));
+    }
+
     public static void handleAbility(ServerPlayer player) {
         SREGameWorldComponent game = SREGameWorldComponent.KEY.getNullable(player.level());
         if (game == null || !game.isRunning() || !isActive(player)
-                || !GameUtils.isPlayerAliveAndSurvival(player)) {
+                || !GameUtils.isPlayerAliveAndSurvival(player)
+                || isAbilityBlocked(player)) {
             return;
         }
         long now = player.serverLevel().getGameTime();
@@ -232,7 +243,6 @@ public final class PerformerProvider {
         if (target == null) {
             return;
         }
-        // 与 cycleTarget 保持同一口径：存在其他在线玩家时不允许选择自己。
         if (target.getUUID().equals(player.getUUID())
                 && server.getPlayerList().getPlayerCount() > 1) {
             return;

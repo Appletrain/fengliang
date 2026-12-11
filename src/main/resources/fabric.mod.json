@@ -45,7 +45,7 @@
     "minecraft": "~1.21.1",
     "java": ">=21",
     "fabric-api": "*",
-    "habitrain_core": ">=2.0.25",
-    "starrailexpress": "~4.3.0"
+    "habitrain_core": ">=2.1.2",
+    "starrailexpress": ">=5.0.0"
   }
 }

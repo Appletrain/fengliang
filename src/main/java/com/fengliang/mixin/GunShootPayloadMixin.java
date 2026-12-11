@@ -3,6 +3,7 @@ package com.fengliang.mixin;
 import com.fengliang.PerformerPlaybackManager;
 import com.fengliang.PerformerPuppetEntity;
 import com.fengliang.PerformerServerHooks;
+import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.game.GameConstants;
 import io.wifi.starrailexpress.game.GameUtils;
 import io.wifi.starrailexpress.index.SREDataComponentTypes;
@@ -18,8 +19,11 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
+import org.agmas.noellesroles.content.effects.TimeStopEffect;
 import org.agmas.noellesroles.content.item.SheriffRevolverItem;
+import org.agmas.noellesroles.init.ModEffects;
 import org.agmas.noellesroles.init.ModItems;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -27,12 +31,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * 表演者枪击录制 + 皮套受枪击权威校验。
- *
- * <p>优先级 900（早于上游默认 1000 的 {@code PuppeteerBodyGunPayloadMixin}），
- * 对 {@link PerformerPuppetEntity} 强制校验存活/持枪/装弹/未用尽/冷却/30 格射程，
- * 并在有效命中时完整还原击锤声、枪声、枪口火光、弹药消耗与冷却，
- * 杜绝未鉴权跨图破皮套刷钱与空枪录枪漏洞。
+ * 表演者枪击录制 + 皮套受枪击权威校验（对齐 SRE 5.0.0 {@link GunShootPayload.Receiver}）。
  */
 @Mixin(value = GunShootPayload.Receiver.class, priority = 900)
 public abstract class GunShootPayloadMixin {
@@ -46,18 +45,32 @@ public abstract class GunShootPayloadMixin {
             ServerPlayNetworking.Context context, CallbackInfo ci) {
         ServerPlayer player = context.player();
         ItemStack mainHand = player.getMainHandItem();
+        SREGameWorldComponent game = SREGameWorldComponent.KEY.getNullable(player.level());
 
         boolean aliveOrCreative = player.isAlive() && !player.isSpectator()
                 && (GameUtils.isPlayerAliveAndSurvival(player) || player.isCreative());
+        boolean allowedByState = player.isCreative()
+                || (game != null && game.isRunning()
+                        && !player.hasEffect(ModEffects.SAFE_TIME)
+                        && !player.hasEffect(ModEffects.USED_BANED)
+                        && !(player.hasEffect(ModEffects.TIME_STOP)
+                                && !TimeStopEffect.canMovePlayers.contains(player.getUUID())));
         boolean hasGun = !mainHand.isEmpty()
-                && mainHand.is(TMMItemTags.GUNS)
+                && (mainHand.is(TMMItemTags.GUNS)
+                        || mainHand.is(ModItems.SHERIFF_REVOLVER)
+                        || mainHand.is(TMMItems.DERRINGER))
                 && !mainHand.is(ModItems.FAKE_REVOLVER);
         boolean notOnCooldown = hasGun && !player.getCooldowns().isOnCooldown(mainHand.getItem());
         boolean sheriffReady = !mainHand.is(ModItems.SHERIFF_REVOLVER)
                 || SheriffRevolverItem.isLoaded(mainHand);
+        boolean isOnceRevolver = mainHand.is(ModItems.ONCE_REVOLVER);
+        boolean onceRevolverReady = !isOnceRevolver
+                || !mainHand.isDamageableItem()
+                || mainHand.getDamageValue() < mainHand.getMaxDamage();
         boolean derringerReady = !mainHand.is(TMMItems.DERRINGER)
                 || !Boolean.TRUE.equals(mainHand.getOrDefault(SREDataComponentTypes.USED, false));
-        boolean validShot = aliveOrCreative && hasGun && notOnCooldown && sheriffReady && derringerReady;
+        boolean validShot = aliveOrCreative && allowedByState && hasGun && notOnCooldown
+                && sheriffReady && onceRevolverReady && derringerReady;
 
         if (validShot) {
             PerformerServerHooks.recordGunShoot(player);
@@ -67,9 +80,11 @@ public abstract class GunShootPayloadMixin {
         if (!(target instanceof PerformerPuppetEntity puppet)) {
             return;
         }
-        // 目标是本模组皮套：拦截后续上游 PuppeteerBodyGunPayloadMixin，避免未鉴权/超距穿透。
-        if (!validShot || puppet.distanceToSqr(player) >= 30.0D * 30.0D
-                || !PerformerPlaybackManager.isPuppet(puppet)) {
+        // 目标是本模组皮套：拦截后续上游 PuppeteerBodyGunPayloadMixin，强制要求有效开火、射程与视线。
+        if (!validShot
+                || puppet.distanceToSqr(player) >= 30.0D * 30.0D
+                || !PerformerPlaybackManager.isPuppet(puppet)
+                || !player.hasLineOfSight(puppet)) {
             ci.cancel();
             return;
         }
@@ -90,7 +105,7 @@ public abstract class GunShootPayloadMixin {
                 ? GameConstants.DeathReasons.DERRINGER
                 : (mainHand.is(ModItems.EXECUTIONER_GUN)
                         ? GameConstants.DeathReasons.EXECUTE
-                        : GameConstants.DeathReasons.GUN_SHOT);
+                        : GameConstants.DeathReasons.REVOLVER);
         PerformerServerHooks.stopPlaybackByWeaponTarget(puppet, player, deathReason);
 
         player.level().playSound(null, player.getX(), player.getEyeY(), player.getZ(),
@@ -108,6 +123,9 @@ public abstract class GunShootPayloadMixin {
                         GameConstants.ITEM_COOLDOWNS.getOrDefault(mainHand.getItem(),
                                 GameConstants.ITEM_COOLDOWNS.getOrDefault(TMMItems.REVOLVER, 0)));
             }
+        }
+        if (isOnceRevolver && !player.isCreative()) {
+            mainHand.hurtAndBreak(1, player, EquipmentSlot.MAINHAND);
         }
         ci.cancel();
     }

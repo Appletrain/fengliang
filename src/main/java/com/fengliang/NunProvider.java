@@ -8,12 +8,11 @@ import com.habitrain.core.api.role.v2.behavior.RoleHooks;
 import com.habitrain.core.api.role.v2.behavior.RoleLifecycleHooks;
 import com.habitrain.core.api.role.v2.behavior.RoleScope;
 import com.habitrain.core.api.role.v2.behavior.RoleTickHooks;
-import com.habitrain.core.api.role.v2.book.RoleBookContent;
-import com.habitrain.core.api.role.v2.book.RoleBookPage;
 import com.habitrain.core.api.role.v2.definition.RoleCompatibilityProfile;
 import com.habitrain.core.api.role.v2.definition.RoleDefinition;
 import com.habitrain.core.api.role.v2.definition.RoleEconomyProfile;
 import com.habitrain.core.api.role.v2.definition.RoleFactionProfile;
+import com.habitrain.core.api.role.v2.definition.RoleInventoryProfile;
 import com.habitrain.core.api.role.v2.definition.RolePresentation;
 import com.habitrain.core.api.role.v2.definition.RoleSpawnProfile;
 import com.habitrain.core.api.role.v2.skill.RoleSkillSpec;
@@ -63,14 +62,6 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 修女（Nun）。
- *
- * <p>核心修复：
- * <ul>
- *   <li>改用上游 {@link OnPlayerDeathWithKiller#EVENT} 处理死亡掉落与 100/150 金币奖励（修复 {@code RoleCombatHooks.onDeath} 恒传 {@code killer == null} 致 0 金币缺陷）；</li>
- *   <li>同时监听目标死亡，即时终止祷告关闭死后转赠窗口；</li>
- *   <li>每 20 tick 施加 {@code +0.02F} 心情恢复并主动 {@code sync()}（突破上游 {@code 0.01F} 同步阈值）；</li>
- *   <li>移除 {@code EnvType.SERVER} 守卫并直接注册全局 {@code OnGameStarted/OnGameEnd/SERVER_STOPPING} 清理静态表与 HUD。</li>
- * </ul>
  */
 public final class NunProvider {
 
@@ -109,6 +100,12 @@ public final class NunProvider {
                 .announceToSelf(false)
                 .build();
 
+        RoleInventoryProfile.Builder inventoryBuilder = RoleInventoryProfile.builder();
+        Item initialWreath = wreathItem();
+        if (initialWreath != Items.AIR) {
+            inventoryBuilder.item(new ItemStack(initialWreath));
+        }
+
         RoleDefinition definition = RoleDefinition.builder(NUN_KEY)
                 .presentation(RolePresentation.builder()
                         .color(0xFF36E51B)
@@ -129,9 +126,7 @@ public final class NunProvider {
                         .canBeRandomed()
                         .occupiedRoleCount(1)
                         .build())
-                .book(RoleBookContent.of(RoleBookPage.of(
-                        Component.translatable("book.fengliang.nun.title"),
-                        Component.translatable("book.fengliang.nun.body"))))
+                .inventory(inventoryBuilder.build())
                 .economy(RoleEconomyProfile.builder()
                         .live(() -> {
                             Item wreath = wreathItem();
@@ -435,15 +430,6 @@ public final class NunProvider {
         if (shop != null) {
             shop.setBalance(100);
         }
-
-        Item wreath = wreathItem();
-        if (wreath != Items.AIR) {
-            ItemStack stack = new ItemStack(wreath);
-            if (!player.getInventory().add(stack)) {
-                player.drop(stack, false);
-            }
-            player.containerMenu.broadcastChanges();
-        }
     }
 
     private static void handleGameStart(ServerLevel level) {
@@ -557,7 +543,11 @@ public final class NunProvider {
                 && player.gameMode.getGameModeForPlayer() == GameType.ADVENTURE;
     }
 
-    private static Item wreathItem() {
+    public static Item wreathItem() {
+        Item direct = org.agmas.noellesroles.init.ModItems.WREATH;
+        if (direct != null && direct != Items.AIR) {
+            return direct;
+        }
         return BuiltInRegistries.ITEM.get(WREATH_ID);
     }
 }

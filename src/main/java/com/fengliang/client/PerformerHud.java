@@ -12,6 +12,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.agmas.noellesroles.client.NoellesrolesClient;
+import org.agmas.noellesroles.client.hud.CommonClientHudRenderer;
 import org.agmas.noellesroles.content.entity.PuppeteerBodyEntity;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -20,7 +21,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 表演者右下角状态块与旁观/创造视角「[皮套]」标签（国际化、插值、真实 FOV）。
+ * 表演者右下角状态块与旁观/创造视角「[皮套]」标签（国际化、插值、真实 FOV、对齐 SRE 5.0.0 右下角抬升）。
  */
 public final class PerformerHud {
 
@@ -31,7 +32,7 @@ public final class PerformerHud {
     private static final int COLOR_BLUE = 0xFF5EB7D8;
 
     private static final int RIGHT_MARGIN = 6;
-    private static final int BOTTOM_MARGIN = 20;
+    public static final int BOTTOM_MARGIN = 20 + CommonClientHudRenderer.BOTTOM_RIGHT_HUD_LIFT;
     private static final int LINE_HEIGHT = 13;
 
     private PerformerHud() {
@@ -49,7 +50,7 @@ public final class PerformerHud {
             return;
         }
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || mc.options.hideGui) {
+        if (mc.player == null || mc.options.hideGui || mc.screen != null) {
             return;
         }
 
@@ -114,7 +115,7 @@ public final class PerformerHud {
     private static void renderPuppetLabels(GuiGraphics graphics, DeltaTracker deltaTracker) {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer viewer = mc.player;
-        if (viewer == null || mc.level == null || mc.options.hideGui) {
+        if (viewer == null || mc.level == null || mc.options.hideGui || mc.screen != null) {
             return;
         }
         if (!viewer.isSpectator() && !viewer.isCreative()) {

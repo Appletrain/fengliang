@@ -1,6 +1,9 @@
 package com.fengliang.client;
 
 import com.fengliang.network.PerformerPickTargetC2SPayload;
+import com.habitrain.core.client.gui.InventoryShopLayoutAccess;
+import com.habitrain.core.client.gui.InventoryShopLayoutAccess.CustomSeatState;
+import com.habitrain.core.client.gui.InventoryShopLayoutAccess.SeatBadgeKind;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
@@ -11,18 +14,21 @@ import net.minecraft.resources.ResourceLocation;
 import java.util.Objects;
 
 /**
- * 表演者背包里的「玩家头像」控件：画头颅（脸层 + 帽子层），选中画绿框，点击发送选人包。
+ * 表演者背包里的「玩家头像」控件：对接 {@code habitrain_core 2.1.2} 的 {@code AppleInventoryPlayerStrip} 席位滑轨选中态。
  */
 public final class PerformerPlayerWidget extends Button {
 
     private final String name;
     private final PlayerInfo info;
+    @SuppressWarnings("unused")
+    private Component displayText = Component.empty();
 
     public PerformerPlayerWidget(int x, int y, int width, int height, PlayerInfo info) {
         super(x, y, width, height, Component.literal(safeName(info)),
                 press(safeName(info)), DEFAULT_NARRATION);
         this.name = safeName(info);
         this.info = info;
+        refreshSeatState();
     }
 
     private static String safeName(PlayerInfo info) {
@@ -35,12 +41,30 @@ public final class PerformerPlayerWidget extends Button {
             if (!name.isBlank()) {
                 ClientPlayNetworking.send(new PerformerPickTargetC2SPayload(name));
                 PerformerClientState.targetName = name;
+                if (button instanceof PerformerPlayerWidget widget) {
+                    widget.refreshSeatState();
+                }
             }
         };
     }
 
+    public void refreshSeatState() {
+        boolean selected = !this.name.isEmpty() && Objects.equals(this.name, PerformerClientState.targetName);
+        if (selected) {
+            Component badge = Component.translatable("inventory.habitrain_core.player_strip.badge.selected");
+            this.displayText = badge;
+            InventoryShopLayoutAccess.setCustomSeatState(
+                    this,
+                    new CustomSeatState(SeatBadgeKind.SELECTED, badge, badge, false));
+        } else {
+            this.displayText = Component.empty();
+            InventoryShopLayoutAccess.setCustomSeatState(this, null);
+        }
+    }
+
     @Override
     public void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        refreshSeatState();
         boolean selected = !this.name.isEmpty() && Objects.equals(this.name, PerformerClientState.targetName);
         int px = getX();
         int py = getY();

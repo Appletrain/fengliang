@@ -2,8 +2,6 @@ package com.fengliang;
 
 import com.habitrain.core.api.role.v2.RoleExtensionRegistrar;
 import com.habitrain.core.api.role.v2.RoleKey;
-import com.habitrain.core.api.role.v2.book.RoleBookContent;
-import com.habitrain.core.api.role.v2.book.RoleBookPage;
 import com.habitrain.core.api.role.v2.definition.RoleCompatibilityProfile;
 import com.habitrain.core.api.role.v2.definition.RoleDefinition;
 import com.habitrain.core.api.role.v2.definition.RoleEconomyProfile;
@@ -35,6 +33,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import org.agmas.harpymodloader.events.ModdedRoleRemoved;
 import org.agmas.noellesroles.game.roles.killer.dream.DreamPlayerComponent;
 import org.agmas.noellesroles.init.ModEffects;
 import org.agmas.noellesroles.init.ModItems;
@@ -50,10 +49,6 @@ import java.util.List;
  *
  * <p>技能拆成两个：Y 键（核心已有的“切换技能”键）在【制酒】与【切换】之间循环选中，
  * G 键（技能键）释放当前选中的技能。
- * <ul>
- * <li><b>制酒</b>：90 秒冷却，酿一瓶酒。</li>
- * <li><b>切换</b>：无冷却，完全按原版左右手互换逻辑，任何物品（含空手）都能换到副手。</li>
- * </ul>
  */
 public final class BetterDreamProvider {
 
@@ -111,8 +106,8 @@ public final class BetterDreamProvider {
                         .maxPlayerCount(ModRoles.DREAM.defaultEnableMaxPlayerCount)
                         .build())
                 .compatibility(RoleCompatibilityProfile.builder()
-                        .componentKey(DreamPlayerComponent.KEY)
-                        .canBeRandomed()
+                        .sparseSlotKey(DreamPlayerComponent.KEY)
+                        .canBeRandomed(false)
                         .canSeeCoin()
                         .occupiedRoleCount(ModRoles.DREAM.getOccupiedRoleCount())
                         .build())
@@ -126,9 +121,6 @@ public final class BetterDreamProvider {
                         .build())
                 .skills(RoleSkillSpec.of(brew), RoleSkillSpec.of(swap))
                 .roleFactory(BetterDreamProvider::createRole)
-                .book(RoleBookContent.of(RoleBookPage.of(
-                        Component.translatable("book.fengliang.better_dream.title"),
-                        Component.translatable("book.fengliang.better_dream.body"))))
                 .maxSprintTime(Integer.MAX_VALUE)
                 .canSeeTime(true)
                 .build();
@@ -143,15 +135,21 @@ public final class BetterDreamProvider {
                     .setCanSeeCoin(true)
                     .setCanUseKiller(true);
         }
+
+        // 对齐 DreamPlayerComponent 静态块中的 ModdedRoleRemoved 退职清理，防止切职业后残留狂暴触及距离或木船。
+        ModdedRoleRemoved.EVENT.register((removedPlayer, oldRole) -> {
+            if (removedPlayer instanceof ServerPlayer sp
+                    && !sp.level().isClientSide()
+                    && oldRole != null
+                    && ID.equals(oldRole.identifier())) {
+                DreamPlayerComponent comp = DreamPlayerComponent.KEY.getNullable(sp);
+                if (comp != null) {
+                    comp.clear();
+                }
+            }
+        });
     }
 
-    /**
-     * 用 {@link NormalRole} 而不是 {@code EggRole}：彩蛋角色（EggRole）的
-     * {@code canBeRandomed()} 是 {@code InitModRolesMax.isEggEnabled && super.canBeRandomed()}，
-     * 一旦服务端关掉彩蛋开关就永远抽不到；构造里还会 {@code addFlag("bouns")} 归入彩蛋组。
-     * 用户 2026-12-01 要求「移出彩蛋角色范围，改为正常杀手池刷新」，所以这里换成普通角色基类，
-     * 刷新概率仍沿用 {@code ModRoles.DREAM} 的默认值（enableChance=-1 不设概率上限、max 1）。
-     */
     private static SRERole createRole(RoleDefinition definition) {
         return new NormalRole(ID, new Color(0, 168, 107).getRGB(),
                 false, true, MoodType.FAKE, Integer.MAX_VALUE, true) {
@@ -238,9 +236,6 @@ public final class BetterDreamProvider {
         return true;
     }
 
-    /**
-     * 原版左右手互换：主手与副手整组交换，不限制物品类型（空手也能换）。
-     */
     private static void swapHands(ServerPlayer player) {
         ItemStack main = player.getMainHandItem();
         ItemStack offhand = player.getOffhandItem();

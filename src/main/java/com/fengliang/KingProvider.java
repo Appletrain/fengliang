@@ -7,12 +7,12 @@ import com.habitrain.core.api.role.v2.behavior.RoleHookContext;
 import com.habitrain.core.api.role.v2.behavior.RoleHooks;
 import com.habitrain.core.api.role.v2.behavior.RoleLifecycleHooks;
 import com.habitrain.core.api.role.v2.behavior.RoleScope;
-import com.habitrain.core.api.role.v2.book.RoleBookContent;
-import com.habitrain.core.api.role.v2.book.RoleBookPage;
 import com.habitrain.core.api.role.v2.definition.RoleCompatibilityProfile;
 import com.habitrain.core.api.role.v2.definition.RoleDefinition;
 import com.habitrain.core.api.role.v2.definition.RoleEconomyProfile;
 import com.habitrain.core.api.role.v2.definition.RoleFactionProfile;
+import com.habitrain.core.api.role.v2.definition.RoleInventoryProfile;
+import com.habitrain.core.api.role.v2.definition.RolePatch;
 import com.habitrain.core.api.role.v2.definition.RolePresentation;
 import com.habitrain.core.api.role.v2.definition.RoleSpawnProfile;
 import io.wifi.starrailexpress.api.SRERole;
@@ -55,15 +55,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * King —— 警长阵营角色，被动「帝王引擎」。
- *
- * <p>核心修复：
- * <ul>
- *   <li>以单一受控 {@link ActiveEngineState} 取代非线程安全队列，死亡/断线/换角/重触发立即覆盖或取消全部剩余心跳与二段缓慢；</li>
- *   <li>{@code onLost} 移出 {@code KING_UUIDS}；死亡掉假枪校验 {@code isGameRunning}；</li>
- *   <li>限定同维度玩家，二段缓慢校验 King 存活，移除 {@code EnvType.SERVER} 守卫并无条件清理全局表；</li>
- *   <li>{@link #isKing} 改用 ID 比较。</li>
- * </ul>
+ * King —— 警长阵营角色，被动「帝王引擎」，不占用警长栏位（occupiedRoleCount = 0）。
  */
 public final class KingProvider {
 
@@ -111,6 +103,12 @@ public final class KingProvider {
     private static final Set<UUID> KING_UUIDS = ConcurrentHashMap.newKeySet();
 
     public static void register(RoleExtensionRegistrar registrar) {
+        RoleInventoryProfile.Builder inventoryBuilder = RoleInventoryProfile.builder();
+        Item initialFakeGun = fakeGunItem();
+        if (initialFakeGun != Items.AIR) {
+            inventoryBuilder.item(new ItemStack(initialFakeGun));
+        }
+
         RoleDefinition definition = RoleDefinition.builder(KING_KEY)
                 .presentation(RolePresentation.builder()
                         .color(0xFFD700)
@@ -135,9 +133,7 @@ public final class KingProvider {
                         .canPickUpRevolver()
                         .occupiedRoleCount(0)
                         .build())
-                .book(RoleBookContent.of(RoleBookPage.of(
-                        Component.translatable("book.fengliang.king.title"),
-                        Component.translatable("book.fengliang.king.body"))))
+                .inventory(inventoryBuilder.build())
                 .economy(RoleEconomyProfile.builder()
                         .live(() -> {
                             Item fakeGun = fakeGunItem();
@@ -152,13 +148,17 @@ public final class KingProvider {
                 .build();
 
         RoleRuntimeFix.track(registrar.add(definition));
+        // RoleCompatibilityProfile 默认将 <=0 夹到 1；通过 MODIFY 补丁显式声明 occupiedRoleCount=0，
+        // 确保 habitrain_core 的 RoleRuntimeOverlayApplier 在开局编译快照时保持 0 而不写回 1。
+        registrar.modify(RolePatch.builder(KING_KEY)
+                .occupiedRoleCount(RolePatch.IntPatch.set(0))
+                .build());
 
         registrar.hooks(KING_KEY, RoleScope.HOLDER, RoleHooks.builder()
                 .lifecycle(new RoleLifecycleHooks() {
                     @Override
                     public void onAssigned(ServerPlayer player, RoleHookContext ctx) {
                         KING_UUIDS.add(player.getUUID());
-                        giveFakeGun(player);
                         LAST_KING_DEATH_TICK.remove(player.getUUID());
                     }
 
@@ -403,18 +403,6 @@ public final class KingProvider {
         ENGINE_UNTIL.clear();
     }
 
-    private static void giveFakeGun(ServerPlayer player) {
-        Item fakeGun = fakeGunItem();
-        if (fakeGun == Items.AIR) {
-            return;
-        }
-        ItemStack stack = new ItemStack(fakeGun);
-        if (!player.getInventory().add(stack)) {
-            player.drop(stack, false);
-        }
-        player.containerMenu.broadcastChanges();
-    }
-
     public static boolean isKing(@Nullable Player player) {
         if (player == null || player.level() == null) {
             return false;
@@ -438,7 +426,11 @@ public final class KingProvider {
         return game != null && game.isRunning();
     }
 
-    private static Item fakeGunItem() {
+    public static Item fakeGunItem() {
+        Item direct = org.agmas.noellesroles.init.ModItems.FAKE_REVOLVER;
+        if (direct != null && direct != Items.AIR) {
+            return direct;
+        }
         return BuiltInRegistries.ITEM.get(ResourceLocation.fromNamespaceAndPath(MOD_ID, "fake_revolver"));
     }
 }

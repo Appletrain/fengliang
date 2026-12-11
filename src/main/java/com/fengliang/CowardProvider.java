@@ -2,12 +2,13 @@ package com.fengliang;
 
 import com.habitrain.core.api.role.v2.RoleExtensionRegistrar;
 import com.habitrain.core.api.role.v2.RoleKey;
-import com.habitrain.core.api.role.v2.book.RoleBookContent;
 import com.habitrain.core.api.role.v2.book.RoleBookPage;
+import com.habitrain.core.api.role.v2.book.RoleBookPatch;
 import com.habitrain.core.api.role.v2.definition.RoleCompatibilityProfile;
 import com.habitrain.core.api.role.v2.definition.RoleDefinition;
 import com.habitrain.core.api.role.v2.definition.RoleEconomyProfile;
 import com.habitrain.core.api.role.v2.definition.RoleFactionProfile;
+import com.habitrain.core.api.role.v2.definition.RolePatch;
 import com.habitrain.core.api.role.v2.definition.RolePresentation;
 import com.habitrain.core.api.role.v2.definition.RoleSpawnProfile;
 import io.wifi.starrailexpress.api.SRERole;
@@ -72,23 +73,21 @@ public final class CowardProvider {
                 .economy(RoleEconomyProfile.builder()
                         .live(CowardProvider::shopEntries)
                         .build())
-                .book(RoleBookContent.of(
-                        RoleBookPage.of(
-                                Component.translatable("book.fengliang.coward.intro.title"),
-                                Component.translatable("role.fengliang.coward.simple")),
-                        RoleBookPage.of(
-                                Component.translatable("book.fengliang.coward.detail.title"),
-                                Component.translatable("role.fengliang.coward.description")),
+                .maxSprintTime(200)
+                .build();
+
+        RoleRuntimeFix.track(registrar.add(definition));
+
+        // 保留标准简介/详情/商店页签，并在末尾追加联动故事页签。
+        registrar.modify(RolePatch.builder(KEY)
+                .book(RoleBookPatch.append(
                         RoleBookPage.of(
                                 Component.translatable("book.fengliang.coward.story.title"),
                                 Component.translatable("book.fengliang.coward.story.body")),
                         RoleBookPage.of(
                                 Component.translatable("book.fengliang.coward.collab.title"),
                                 Component.translatable("book.fengliang.coward.collab.body"))))
-                .maxSprintTime(200)
-                .build();
-
-        RoleRuntimeFix.track(registrar.add(definition));
+                .build());
 
         OnGameStarted.EVENT.register(level -> clearPurchaseCooldowns());
         OnGameEnd.EVENT.register((level, game) -> clearPurchaseCooldowns());
@@ -114,7 +113,6 @@ public final class CowardProvider {
                 }
                 long remainTicks = remainingPurchaseCooldownTicks(player);
                 if (remainTicks > 0L) {
-                    // 使用 setFailedMessage 避免同 tick 被上游 purchase_failed 覆盖。
                     this.setFailedMessage(Component.translatable(
                             "message.fengliang.coward.sedative_cooldown",
                             (remainTicks + 19L) / 20L));

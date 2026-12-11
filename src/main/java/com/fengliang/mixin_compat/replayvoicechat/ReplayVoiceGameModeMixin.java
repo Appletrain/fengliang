@@ -1,4 +1,4 @@
-package com.fengliang.mixin.client;
+package com.fengliang.mixin_compat.replayvoicechat;
 
 import de.maxhenkel.replayvoicechat.ReplayVoicechatPlugin;
 import de.maxhenkel.replayvoicechat.net.LocationalSoundPacket;

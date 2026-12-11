@@ -41,12 +41,24 @@ repositories {
             content { includeGroup "com.habitrain.core" }
         }
     }
-    maven { url = 'https://maven.aliyun.com/repository/public/' }
-    maven { url = 'https://maven.fabricmc.net/' }
+    maven { url = uri('https://maven.aliyun.com/repository/public/') }
+    maven { url = uri('https://maven.fabricmc.net/') }
     mavenCentral()
-    maven { url = "https://maven.ladysnake.org/releases" }
+    maven { url = uri("https://maven.ladysnake.org/releases") }
+    maven { url = uri("https://maven.shedaniel.me/") }
+    maven { url = uri("https://maven.terraformersmc.com/releases/") }
+    maven { url = uri("https://maven.uuid.gg/releases") }
     maven {
-        url = "https://api.modrinth.com/maven"
+        name = "Enjarai Mirrors"
+        url = uri("https://maven.enjarai.dev/mirrors")
+        content { includeGroup "com.github.bawnorton.mixinsquared" }
+    }
+    maven {
+        name = "KosmX Maven"
+        url = uri("https://maven.kosmx.dev/")
+    }
+    maven {
+        url = uri("https://api.modrinth.com/maven")
         content { includeGroup "maven.modrinth" }
     }
     flatDir { dirs "libs" }
@@ -60,7 +72,7 @@ def resolveVendorJar = { String filename ->
             propDir ? file("${propDir}/${filename}") : null,
             envDir ? file("${envDir}/${filename}") : null,
             file("libs/${filename}"),
-            file("../../shared-libs/${filename}"),
+            rootProject.file("../../shared-libs/${filename}"),
             file("../libs/${filename}")
     ].findAll { it != null }
     return candidates.find { it.isFile() }
@@ -75,6 +87,7 @@ def resolveLocalUpstreamJar = { String prefix ->
 
 def localSreJar = resolveLocalUpstreamJar("star_rail_express-${project.sre_local_version}")
 def localCoreJar = resolveLocalUpstreamJar("habitrain_core-${project.core_local_version}")
+def siblingCoreDevJar = rootProject.file("../habitrain-core/build/devlibs/habitrain_core-${project.core_version}-dev.jar")
 
 dependencies {
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
@@ -89,25 +102,32 @@ dependencies {
         implementation("org.agmas:star_rail_express:${project.sre_version}:dev") { transitive = false }
     }
 
-    // ——— Habitrain Core（Scheme A：本地 JAR 优先，否则走 Maven） ———
-    if (localCoreJar != null) {
+    // ——— Habitrain Core（Scheme A：工作区 named dev JAR 优先以支持 runClient，其次本地 libs/，最后走 Maven） ———
+    if (siblingCoreDevJar.isFile()) {
+        implementation files(siblingCoreDevJar)
+    } else if (localCoreJar != null) {
         modImplementation files(localCoreJar)
     } else {
         modImplementation("com.habitrain.core:habitrain_core:${project.core_version}") { transitive = false }
     }
 
-    // ——— 共享第三方 JAR（统一从工作区 shared-libs/ 解析，不提交进仓库） ———
-    ["wathe-1.3.2.jar",
-     "replayvoicechat-fabric-1.21.1-1.3.9-vc2.6.22-voicefix.jar"].each { jarName ->
-        def resolved = resolveVendorJar(jarName)
-        if (resolved != null) {
-            modCompileOnly files(resolved)
-        } else {
-            logger.warn("未找到共享依赖 JAR: ${jarName}（请运行工作区 sync 脚本或放入 shared-libs/）")
-        }
+    // ——— 共享第三方 JAR（统一从工作区 shared-libs/ 解析，缺失时回退 Modrinth Maven） ———
+    def watheJar = resolveVendorJar("wathe-1.3.2.jar")
+    if (watheJar != null) {
+        modCompileOnly files(watheJar)
+    } else {
+        logger.warn("未找到共享依赖 JAR: wathe-1.3.2.jar（请运行工作区 sync 脚本或放入 shared-libs/）")
     }
 
-    // ——— Simple Voice Chat API（仅编译期，运行时由服务器已装模组提供） ———
+    def replayVoiceJar = resolveVendorJar("replayvoicechat-fabric-1.21.1-1.3.9-vc2.6.22-voicefix.jar")
+            ?: resolveVendorJar("replayvoicechat-fabric-${project.replayvoicechat_version}.jar")
+    if (replayVoiceJar != null) {
+        modCompileOnly files(replayVoiceJar)
+    } else {
+        modCompileOnly "maven.modrinth:replay-voice-chat:fabric-${project.replayvoicechat_version}"
+    }
+
+    // ——— Simple Voice Chat API（仅编译期，运行时由环境模组提供） ———
     def voicechatJar = resolveVendorJar("voicechat-fabric-${project.voicechat_version}.jar")
     if (voicechatJar != null) {
         modCompileOnly files(voicechatJar)
@@ -115,8 +135,47 @@ dependencies {
         modCompileOnly "maven.modrinth:simple-voice-chat:fabric-${project.voicechat_version}"
     }
 
-    modImplementation("org.ladysnake.cardinal-components-api:cardinal-components-base:6.1.1") { transitive = false }
-    modImplementation("org.ladysnake.cardinal-components-api:cardinal-components-entity:6.1.1") { transitive = false }
+    modImplementation("org.ladysnake.cardinal-components-api:cardinal-components-base:${project.cca_version}") { transitive = false }
+    modImplementation("org.ladysnake.cardinal-components-api:cardinal-components-entity:${project.cca_version}") { transitive = false }
+
+    // ——— 开发运行环境（runClient / runServer 专用，不打包进成品 JAR） ———
+    [
+            "wathe-1.3.2.jar",
+            "ratatouille-1.4.3-1.21.1.jar",
+            "fabric-carpet-1.21-1.4.147+v240613.jar",
+            "voicechat-fabric-${project.voicechat_version}.jar",
+            "sre-lib-1.0.3.jar",
+            "exposure-fabric-1.21.1-1.9.11.jar",
+            "ForgeConfigAPIPort-v21.1.6-1.21.1-Fabric.jar",
+            "architectury-13.0.11-fabric.jar"
+    ].each { runtimeJarName ->
+        def runtimeJar = resolveVendorJar(runtimeJarName)
+        if (runtimeJar != null) {
+            modLocalRuntime files(runtimeJar)
+        }
+    }
+    modLocalRuntime "com.terraformersmc:modmenu:11.0.3"
+    modLocalRuntime "dev.kosmx.player-anim:player-animation-lib-fabric:2.0.4+1.21.1"
+    modLocalRuntime("me.shedaniel.cloth:cloth-config-fabric:15.0.140") {
+        exclude(group: "net.fabricmc.fabric-api")
+    }
+    modLocalRuntime "dev.upcraft.datasync:datasync-minecraft-1.21.1-fabric:0.10.2"
+    modLocalRuntime "com.github.bawnorton.mixinsquared:mixinsquared-fabric:0.3.7-beta.1"
+    modLocalRuntime "org.ladysnake.cardinal-components-api:cardinal-components-world:${project.cca_version}"
+    modLocalRuntime "org.ladysnake.cardinal-components-api:cardinal-components-scoreboard:${project.cca_version}"
+    localRuntime "com.github.promeg:tinypinyin:2.0.3"
+    localRuntime "com.electronwill.night-config:core:3.8.1"
+    localRuntime "com.electronwill.night-config:toml:3.8.1"
+
+    testImplementation "org.junit.jupiter:junit-jupiter:5.10.2"
+    testRuntimeOnly "org.junit.platform:junit-platform-launcher:1.10.2"
+}
+
+afterEvaluate {
+    def mcNamedCompile = configurations.findByName("minecraftNamedCompile")
+    if (mcNamedCompile != null) configurations.testCompileClasspath.extendsFrom(mcNamedCompile)
+    def mcNamedRuntime = configurations.findByName("minecraftNamedRuntime")
+    if (mcNamedRuntime != null) configurations.testRuntimeClasspath.extendsFrom(mcNamedRuntime)
 }
 
 processResources {
@@ -124,7 +183,7 @@ processResources {
     inputs.property "version", version
     filteringCharset = "UTF-8"
     filesMatching("fabric.mod.json") {
-        expand "version": version
+        filter { String line -> line.replace('${version}', version.toString()) }
     }
 }
 
@@ -140,6 +199,106 @@ java {
 
 jar {
     // 不把开发者用 README（含历史变更记录）打进 mod jar，避免旧角色名残留进成品。
-    // 若需要随包分发说明文档，请改用专门的、不含历史旧名的文档来源。
     duplicatesStrategy = DuplicatesStrategy.INCLUDE
+}
+
+test {
+    useJUnitPlatform()
+    systemProperty "file.encoding", "UTF-8"
+}
+
+def zhLangFile = file("src/main/resources/assets/fengliang/lang/zh_cn.json")
+def enLangFile = file("src/main/resources/assets/fengliang/lang/en_us.json")
+def mixinsJsonFile = file("src/main/resources/fengliang.mixins.json")
+def replayMixinsJsonFile = file("src/main/resources/fengliang.replayvoicechat.mixins.json")
+def fabricModJsonFile = file("src/main/resources/fabric.mod.json")
+def javaSourceRoot = file("src/main/java")
+
+tasks.register("validateResources") {
+    group = "verification"
+    description = "Validates lang parity, UTF-8 without BOM, mixin package isolation, and fabric.mod.json."
+    inputs.files(zhLangFile, enLangFile, mixinsJsonFile, replayMixinsJsonFile, fabricModJsonFile)
+    inputs.dir(javaSourceRoot)
+    doLast {
+        def slurper = new groovy.json.JsonSlurper()
+        def readUtf8NoBom = { File f ->
+            byte[] bytes = f.bytes
+            if (bytes.length >= 3 && bytes[0] == (byte) 0xEF && bytes[1] == (byte) 0xBB && bytes[2] == (byte) 0xBF) {
+                throw new GradleException("UTF-8 BOM detected in ${f}")
+            }
+            return new String(bytes, "UTF-8")
+        }
+
+        def zhMap = slurper.parseText(readUtf8NoBom(zhLangFile)) as Map
+        def enMap = slurper.parseText(readUtf8NoBom(enLangFile)) as Map
+        if (zhMap.keySet() != enMap.keySet()) {
+            def onlyZh = zhMap.keySet() - enMap.keySet()
+            def onlyEn = enMap.keySet() - zhMap.keySet()
+            throw new GradleException("Lang key mismatch! onlyZh=${onlyZh}, onlyEn=${onlyEn}")
+        }
+        def phPattern = java.util.regex.Pattern.compile(/%(?:\d+\$)?[sd]/)
+        def extractPh = { String s ->
+            def m = phPattern.matcher(s)
+            def list = []
+            while (m.find()) { list.add(m.group()) }
+            return list
+        }
+        zhMap.each { k, v ->
+            def p1 = extractPh(v.toString())
+            def p2 = extractPh(enMap[k].toString())
+            if (p1 != p2) {
+                throw new GradleException("Placeholder mismatch for ${k}: zh=${p1}, en=${p2}")
+            }
+        }
+
+        def mixinsJson = slurper.parseText(readUtf8NoBom(mixinsJsonFile)) as Map
+        def replayJson = slurper.parseText(readUtf8NoBom(replayMixinsJsonFile)) as Map
+        String pkg1 = mixinsJson.package?.toString() ?: ""
+        String pkg2 = replayJson.package?.toString() ?: ""
+        if (pkg1.isEmpty() || pkg2.isEmpty() || pkg1 == pkg2
+                || pkg1.startsWith(pkg2 + ".") || pkg2.startsWith(pkg1 + ".")) {
+            throw new GradleException("Overlapping mixin packages: '${pkg1}' vs '${pkg2}'")
+        }
+        [[mixinsJson, pkg1], [replayJson, pkg2]].each { pair ->
+            Map cfg = pair[0] as Map
+            String pkg = pair[1] as String
+            File pkgDir = new File(javaSourceRoot, pkg.replace('.', '/'))
+            def entries = []
+            entries.addAll(cfg.mixins ?: [])
+            entries.addAll(cfg.client ?: [])
+            entries.each { String entry ->
+                File targetJava = new File(pkgDir, entry.replace('.', '/') + ".java")
+                if (!targetJava.isFile()) {
+                    throw new GradleException("Declared mixin source missing: ${targetJava}")
+                }
+            }
+        }
+        slurper.parseText(readUtf8NoBom(fabricModJsonFile))
+    }
+}
+
+tasks.named("check") {
+    dependsOn(tasks.named("validateResources"))
+}
+
+// 同步输出成品 JAR 到工作区 dist/（未处于工作区时回退至 build/release）
+def releaseOutputDir = providers.gradleProperty("appletrainDistDir")
+        .map { file(it) }
+        .orElse(rootProject.file("../../dist").isDirectory()
+                ? rootProject.file("../../dist")
+                : layout.buildDirectory.dir("release").get().asFile)
+
+tasks.register("copyReleaseJar", Copy) {
+    dependsOn(tasks.named("remapJar"))
+    outputs.upToDateWhen { false }
+    from(tasks.named("remapJar").flatMap { it.archiveFile })
+    into(releaseOutputDir)
+}
+
+tasks.named("assemble").configure {
+    dependsOn(tasks.named("copyReleaseJar"))
+}
+
+tasks.named("build").configure {
+    dependsOn(tasks.named("copyReleaseJar"))
 }

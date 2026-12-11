@@ -3,8 +3,6 @@ package com.fengliang;
 import com.fengliang.network.CleanerStopS2CPayload;
 import com.habitrain.core.api.role.v2.RoleExtensionRegistrar;
 import com.habitrain.core.api.role.v2.RoleKey;
-import com.habitrain.core.api.role.v2.book.RoleBookContent;
-import com.habitrain.core.api.role.v2.book.RoleBookPage;
 import com.habitrain.core.api.role.v2.definition.RoleCompatibilityProfile;
 import com.habitrain.core.api.role.v2.definition.RoleDefinition;
 import com.habitrain.core.api.role.v2.definition.RoleEconomyProfile;
@@ -54,18 +52,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 清洁工（杀手中立阵营，字段组合对齐上游嬉命人 EMBALMER / 爱慕者 ADMIRER）。
- *
- * <p>核心机制：
- * <ul>
- *   <li>直觉透视：按直觉键开启，仅透视尸体（新尸体白、旧尸体淡灰），不显示任何活人；</li>
- *   <li>初始 1 把扫帚（原版刷子 + 5 点耐久）；</li>
- *   <li>主手持扫帚右键尸体站桩 3 秒清理；移动（含 Y 轴）/ 受伤 / 换物品 / 尸体消失均会打断，
- *       打断不消耗耐久；完成后尸体消失、扫帚耐久 -1、扫帚进入 15 秒使用冷却、
- *       全场每个存活的杀手阵营玩家 +15 金币；</li>
- *   <li>商店：扫帚 200 金币（无购买冷却）、裹尸袋 50 金币（购买冷却 30 秒）；
- *       裹尸袋使用冷却 60 秒且不发金币，使用冷却与商店购买冷却相互独立。</li>
- * </ul>
+ * 清洁工（杀手中立阵营）。
  */
 public final class CleanerProvider {
 
@@ -148,8 +135,6 @@ public final class CleanerProvider {
                         .objectivesKey("role.fengliang.cleaner.objectives")
                         .build())
                 .faction(RoleFactionProfile.builder()
-                        // 2026-12-09 用户口径：与上游秃鹫一致，「中立 = 开」+「杀手中立 = 开」。
-                        // 详见 MushroomGrowerProvider 的同处注释（notNeutral 会被 core 写回 isNeutrals=false）。
                         .neutral()
                         .neutralForKiller()
                         .build())
@@ -174,16 +159,6 @@ public final class CleanerProvider {
                 .economy(RoleEconomyProfile.builder()
                         .live(CleanerProvider::shopEntries)
                         .build())
-                .book(RoleBookContent.of(
-                        RoleBookPage.of(
-                                Component.translatable("book.fengliang.cleaner.intro.title"),
-                                Component.translatable("role.fengliang.cleaner.simple")),
-                        RoleBookPage.of(
-                                Component.translatable("book.fengliang.cleaner.detail.title"),
-                                Component.translatable("role.fengliang.cleaner.description")),
-                        RoleBookPage.of(
-                                Component.translatable("book.fengliang.cleaner.story.title"),
-                                Component.translatable("book.fengliang.cleaner.story.body"))))
                 .maxSprintTime(200)
                 .build();
 
@@ -301,7 +276,6 @@ public final class CleanerProvider {
         ItemStack handStack = player.getItemInHand(hand);
         if (level.isClientSide()) {
             if (isLocalCleaner(player)) {
-                // 客户端预测：主手与副手裹尸袋在冷却期间都要拦截，避免客户端提前 discard 尸体导致不同步。
                 if (handStack.is(TMMItems.BODY_BAG)
                         && player.getCooldowns().isOnCooldown(TMMItems.BODY_BAG)) {
                     return InteractionResult.SUCCESS;
@@ -316,12 +290,10 @@ public final class CleanerProvider {
             return InteractionResult.PASS;
         }
 
-        // 裹尸袋：主手与副手均受 60 秒使用冷却控制。
         if (handStack.is(TMMItems.BODY_BAG)) {
             return handleBodyBag(actor, body);
         }
 
-        // 扫帚仅限主手使用，避免副手同时触发站桩判定。
         if (hand != InteractionHand.MAIN_HAND || !isBroom(handStack)) {
             return InteractionResult.PASS;
         }
@@ -380,7 +352,6 @@ public final class CleanerProvider {
                     "message.fengliang.cleaner.bag_cooldown", remainSeconds), true);
             return InteractionResult.SUCCESS;
         }
-        // 放行前立即预占冷却时间，防止同 tick 连续交互包双次生效。
         Integer previous = BODY_BAG_USE_READY_TICK.put(id, now + BODY_BAG_USE_COOLDOWN_TICKS);
         PENDING_BAG_COOLDOWN.put(id, new PendingBagUse(body.getId(), previous));
         return InteractionResult.PASS;
@@ -403,7 +374,6 @@ public final class CleanerProvider {
             }
             Entity bodyEntity = player.serverLevel().getEntity(pending.bodyId());
             if (bodyEntity instanceof PlayerBodyEntity body && body.isAlive()) {
-                // 交互被其他模组取消、尸体未被清理：回滚预占冷却。
                 if (pending.previousReadyTick() == null) {
                     BODY_BAG_USE_READY_TICK.remove(id);
                 } else {
@@ -533,7 +503,6 @@ public final class CleanerProvider {
         player.inventoryMenu.broadcastChanges();
     }
 
-    /** 给全场每个存活的杀手阵营玩家发 15 金币，返回实际发放人数。 */
     private static int rewardKillerTeam(ServerPlayer cleaner) {
         MinecraftServer server = cleaner.getServer();
         if (server == null) {

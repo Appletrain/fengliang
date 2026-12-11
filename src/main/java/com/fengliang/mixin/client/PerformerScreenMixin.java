@@ -6,6 +6,8 @@ import io.wifi.starrailexpress.client.gui.screen.ingame.LimitedInventoryScreen;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
@@ -25,9 +27,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * 表演者的背包选人界面。
- *
- * <p>补齐 {@code instanceof ScreenWithChildren} 防护、居中提示字并统一自选口径（存在其他玩家时不显示自己）。
+ * 表演者的背包选人界面（每帧刷新 {@link PerformerPlayerWidget} 在 {@code AppleInventoryPlayerStrip} 中的选中徽章）。
  */
 @Mixin(LimitedInventoryScreen.class)
 public abstract class PerformerScreenMixin {
@@ -138,6 +138,13 @@ public abstract class PerformerScreenMixin {
         if (PerformerProvider.role() == null
                 || !((Object) this instanceof PlayerPaginationHelper.ScreenWithChildren swc)) {
             return;
+        }
+        if ((Object) this instanceof Screen screen) {
+            for (GuiEventListener child : screen.children()) {
+                if (child instanceof PerformerPlayerWidget widget) {
+                    widget.refreshSeatState();
+                }
+            }
         }
         fengliang$getHelper().onRender(graphics, swc);
     }

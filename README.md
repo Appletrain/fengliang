@@ -789,3 +789,22 @@ $env:JAVA_HOME = 'G:\Git\JAVA21'
 
 ---
 
+---
+
+## 2026-12-11 SRE 5.0.0 & HabiTrain Core 2.1.2 全面适配与真机客户端验收
+
+- **工程与版本适配（`1.0.0` → `1.1.0`）**：
+  - 升级依赖至 `star_rail_express 5.0.0`、`habitrain_core 2.1.2`、`cardinal-components-api 6.1.3` 与 `replayvoicechat 1.21.1-1.3.9`（新增 Modrinth Maven 仓库，移除硬编码 `G:/Git/JAVA21` 与根目录旧版 `fengliang-1.0.0.jar`，同步更新 `fabric.mod.json` 版本下界）。
+- **Mixin 与上游 API 变更修复**：
+  - 删除目标类已移除的废弃 `RoleIntroduceScreenShopTabsMixin`。
+  - 将可选兼容 Mixin `ReplayVoiceGameModeMixin` 迁移至独立包 `com.fengliang.mixin_compat.replayvoicechat`，消除与主 Mixin 配置同包冲突。
+  - 重构 `DreamBetterDreamMixin`：使用 `@WrapOperation` 统一接管 `DreamPlayerComponent` 的 `isActiveDream`、`activateMaskBerserk` 与 `onKillFeedback`，修复「更好的 Dream」购买 350 金币巨幕面具无法进入狂暴的致命 Bug。
+  - 修复 `CowardGunCooldown`：移除已删除字段 `ModItems.VENGEANCE_DERRINGER` 硬引用，补齐 `TMMItems.REVOLVER` 0.5× 冷却缩放并改用 `BuiltInRegistries.ITEM.getOptional` 兼容可选枪械。
+  - 加固 `GunShootPayloadMixin` 与 `KnifeStabPayloadMixin`：拒绝 `FakeKnifeItem` / `NinjaKnifeItem` 伪刀破皮套，补齐 `SAFE_TIME` / `USED_BANED` / `TIME_STOP` / 视线阻挡 / 4.25 格近战距离及 `ONCE_REVOLVER` 耐久扣除。
+- **角色扩展 v2、3D 卷宗、HUD 与对局机制修复**：
+  - 移除全部 12 个职业对 `.book(RoleBookContent.of(...))` 的破坏性覆盖，恢复 `AppleRoleArchiveScreen` 完整标准页签（简介 / 详述 / 商店 / 配装）；对「表演者」与「胆小鬼」改用 `RolePatch` `RoleBookPatch.append(...)` 非破坏性追加故事与联动章节。
+  - 修复 `NunProvider`（花环）与 `KingProvider`（假枪）在 `HabiTrainCore.onInitialize` 早于 `Noellesroles.onInitialize` 注册时 `BuiltInRegistries.ITEM.get(...)` 返回 `Items.AIR` 导致开局缺失初始物品及卷宗缺失「配装」页签的初始化时序问题，改为直连 `ModItems.WREATH` 与 `ModItems.FAKE_REVOLVER`。
+  - 为 `KingProvider` 补充 `RolePatch.occupiedRoleCount(IntPatch.set(0))`，确保开局快照编译后严格不占警长名额（`occupiedRoleCount == 0`）。
+  - 将 `BetterDreamProvider` 升级为 `.sparseSlotKey(DreamPlayerComponent.KEY)`，补齐 `ModdedRoleRemoved` 退职状态清理，并统一 `canBeRandomed(false)`。
+  - 修复 `CottonCarrierProvider` 在 SRE 对局击杀（`GameUtils.killPlayer` → `OnPlayerDeath`）下不触发原版 `AFTER_DEATH` 导致死亡不掉 10 朵棉花的 Bug，补齐 `OnPlayerDeath` 监听与 2-tick 死亡去重。
+  - 适配新版 4 段背包选人条 `SeatBadgeKind.SELECTED`，并将修女 / 表演者 / 养菇人 / 旱冰运动员 4 个自定义右下角 HUD 抬升至 `54px`（打开屏幕时自动隐藏），修复非 2 的幂次贴图实现 `blocks.png-atlas` 零降级警告，中英双语键 100% 对齐。
