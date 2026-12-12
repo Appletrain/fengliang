@@ -12,7 +12,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.agmas.noellesroles.client.NoellesrolesClient;
-import org.agmas.noellesroles.client.hud.CommonClientHudRenderer;
+import com.fengliang.CoreCompat;
 import org.agmas.noellesroles.content.entity.PuppeteerBodyEntity;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -32,7 +32,7 @@ public final class PerformerHud {
     private static final int COLOR_BLUE = 0xFF5EB7D8;
 
     private static final int RIGHT_MARGIN = 6;
-    public static final int BOTTOM_MARGIN = 20 + CommonClientHudRenderer.BOTTOM_RIGHT_HUD_LIFT;
+    public static final int BOTTOM_MARGIN = 20 + CoreCompat.bottomRightHudLift();
     private static final int LINE_HEIGHT = 13;
 
     private PerformerHud() {

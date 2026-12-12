@@ -105,12 +105,7 @@ public final class BetterDreamProvider {
                         .needPlayerCount(ModRoles.DREAM.defaultEnableNeedPlayerCount)
                         .maxPlayerCount(ModRoles.DREAM.defaultEnableMaxPlayerCount)
                         .build())
-                .compatibility(RoleCompatibilityProfile.builder()
-                        .sparseSlotKey(DreamPlayerComponent.KEY)
-                        .canBeRandomed(false)
-                        .canSeeCoin()
-                        .occupiedRoleCount(ModRoles.DREAM.getOccupiedRoleCount())
-                        .build())
+                .compatibility(dreamCompatibility())
                 .visibility(RoleVisibilityProfile.builder()
                         .canUseInstinct()
                         .instinctNightVision()
@@ -341,5 +336,21 @@ public final class BetterDreamProvider {
                 return true;
             }
         };
+    }
+
+    /**
+     * 「更好的 Dream」的兼容性档案。
+     *
+     * <p>{@code sparseSlotKey} 是 habitrain_core 2.1.2 新增的 API；编译基线是 2.0.25 时
+     * 通过 {@link CoreCompat} 反射调用，旧版核心缺该方法会自动跳过（不占 Dream 槽位的语义退化为默认）。
+     */
+    private static RoleCompatibilityProfile dreamCompatibility() {
+        Object builder = CoreCompat.sparseSlotKey(
+                RoleCompatibilityProfile.builder(), DreamPlayerComponent.KEY);
+        builder = CoreCompat.canBeRandomed(builder, false);
+        return ((RoleCompatibilityProfile.Builder) builder)
+                .canSeeCoin()
+                .occupiedRoleCount(ModRoles.DREAM.getOccupiedRoleCount())
+                .build();
     }
 }

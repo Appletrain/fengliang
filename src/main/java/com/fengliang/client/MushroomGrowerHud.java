@@ -8,10 +8,10 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
-import org.agmas.noellesroles.client.hud.CommonClientHudRenderer;
+import com.fengliang.CoreCompat;
 
 /**
- * 养菇人右下角「已种植」计数（对齐 SRE 5.0.0 {@link CommonClientHudRenderer#BOTTOM_RIGHT_HUD_LIFT}）。
+ * 养菇人右下角「已种植」计数（对齐 SRE 5.0.0 的右下角 HUD 抬升量）。
  */
 public final class MushroomGrowerHud {
 
@@ -21,7 +21,7 @@ public final class MushroomGrowerHud {
     private static final int COLOR_FULL = 0xFFD86A6A;
 
     private static final int RIGHT_MARGIN = 6;
-    public static final int BOTTOM_MARGIN = 20 + CommonClientHudRenderer.BOTTOM_RIGHT_HUD_LIFT;
+    public static final int BOTTOM_MARGIN = 20 + CoreCompat.bottomRightHudLift();
     private static final int LINE_HEIGHT = 13;
 
     private MushroomGrowerHud() {

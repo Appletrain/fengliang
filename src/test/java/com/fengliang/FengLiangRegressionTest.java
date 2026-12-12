@@ -153,14 +153,20 @@ class FengLiangRegressionTest {
         assertTrue(KingProvider.isDuplicateDeathTick(100L, 102L));
         assertFalse(KingProvider.isDuplicateDeathTick(100L, 103L));
 
-        // 4. 旱冰运动员同 tick 推力跳过与右下角 HUD 抬升 34px（20 + 34 = 54）
+        // 4. 旱冰运动员同 tick 推力跳过与右下角 HUD 抬升
+        //    抬升量由运行环境决定：SRE 5.0.0 为 34（20 + 34 = 54），4.3.0 无该字段时退回 20。
         assertTrue(RollerSkaterProvider.shouldSkipSameTickPush(50, 50));
         assertFalse(RollerSkaterProvider.shouldSkipSameTickPush(51, 50));
-        assertEquals(54, NunHud.BASE_BOTTOM_MARGIN);
-        assertEquals(54, PerformerHud.BOTTOM_MARGIN);
-        assertEquals(54, MushroomGrowerHud.BOTTOM_MARGIN);
-        assertEquals(54, RollerSkaterHud.BOTTOM_MARGIN);
-        assertTrue(NunHud.computeBottomMargin(1, 0) > 54);
+        int expectedMargin = 20 + CoreCompat.bottomRightHudLift();
+        assertEquals(expectedMargin, NunHud.BASE_BOTTOM_MARGIN);
+        assertEquals(expectedMargin, PerformerHud.BOTTOM_MARGIN);
+        assertEquals(expectedMargin, MushroomGrowerHud.BOTTOM_MARGIN);
+        assertEquals(expectedMargin, RollerSkaterHud.BOTTOM_MARGIN);
+        assertTrue(NunHud.computeBottomMargin(1, 0) > expectedMargin);
+        if (CoreCompat.bottomRightHudLift() > 0) {
+            // 5.0.0 环境：必须真的抬到 54px，不能悄悄退回 20px。
+            assertEquals(54, NunHud.BASE_BOTTOM_MARGIN);
+        }
     }
 
     private static JsonObject readJsonResource(String path) throws IOException {

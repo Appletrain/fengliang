@@ -1,9 +1,6 @@
 package com.fengliang.client;
 
 import com.fengliang.network.PerformerPickTargetC2SPayload;
-import com.habitrain.core.client.gui.InventoryShopLayoutAccess;
-import com.habitrain.core.client.gui.InventoryShopLayoutAccess.CustomSeatState;
-import com.habitrain.core.client.gui.InventoryShopLayoutAccess.SeatBadgeKind;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
@@ -53,12 +50,10 @@ public final class PerformerPlayerWidget extends Button {
         if (selected) {
             Component badge = Component.translatable("inventory.habitrain_core.player_strip.badge.selected");
             this.displayText = badge;
-            InventoryShopLayoutAccess.setCustomSeatState(
-                    this,
-                    new CustomSeatState(SeatBadgeKind.SELECTED, badge, badge, false));
+            SeatStateCompat.setCustomSeatState(this, badge, true);
         } else {
             this.displayText = Component.empty();
-            InventoryShopLayoutAccess.setCustomSeatState(this, null);
+            SeatStateCompat.setCustomSeatState(this, null, false);
         }
     }
 

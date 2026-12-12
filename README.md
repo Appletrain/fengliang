@@ -821,3 +821,15 @@ $env:JAVA_HOME = 'G:\Git\JAVA21'
   - 首次观测只记基线；血量回升（脱战回复）只更新基线；单次差值 > 20 视为上游重置（换局/换职业），只更新快照不发棉花；玩家已死亡时交给死亡掉落的 10 朵，不再补发。
   - 快照在 `onAssigned` / `onLost` / `OnGameStarted` / `OnGameEnd` / 断线 / 停服全部清理，不跨局残留。
 - **验证状态**：仅完成代码修改与编译，未实机验证（需要一局内用刀/枪确认「扣 1 点血 → 脚下掉 1 朵」）。
+
+### 2026-12-12 编译基线回落到 4.3.0 / 2.0.25（反射兼容层）
+
+- 背景：本机（及目标环境可用的本地 JAR）只有 `star_rail_express-4.3.0` + `habitrain_core-2.0.25`，缺 5.0.0/2.1.2，公网 Maven 与 GitHub Packages 均取不到，构建直接失败。
+- 做法：新增 `CoreCompat`（公共包，只用反射，不引用任何 `net/minecraft/client` 类）与 `client/SeatStateCompat`（客户端包），把 3 处只存在于新版的 API 改成运行期反射：
+  - `CommonClientHudRenderer.BOTTOM_RIGHT_HUD_LIFT`（SRE 5.0.0）→ 有则取真实值（54px 布局），无则退回 0（20px）。
+  - `RoleCompatibilityProfile.Builder.sparseSlotKey`（core 2.1.2）/ `componentKey`（2.0.x）→ 两个名字都试。
+  - `canBeRandomed(boolean)`（2.1.2 才有）→ 无此重载时保持默认（不随机），不会退化成「允许随机」。
+  - `InventoryShopLayoutAccess.setCustomSeatState` + `CustomSeatState`/`SeatBadgeKind`（core 2.1.2）→ 旧核心静默跳过，仅失去表演者头像的席位徽标。
+- 结果：同一份 jar 上升期在 4.3.0/2.0.25 下可编译、运行期在 5.0.0/2.1.x 下仍走真实抬升与徽标。
+- 构建命令（本机）：`JAVA_HOME=G:/Git/JAVA21 ./gradlew build --no-daemon -Pcore_local_version=2.0.25 -Psre_local_version=4.3.0`，7 项测试全绿，产物 `build/libs/fengliang-1.1.0.jar`，已覆盖仓库根 `fengliang.jar`。
+- 注意：`fabric.mod.json` 的依赖下界仍是 `habitrain_core >=2.1.2` / `starrailexpress >=5.0.0`；若要在 4.3.0/2.0.25 服务器上加载，需要另出一版放宽下界的 jar。
