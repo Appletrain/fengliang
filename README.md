@@ -831,5 +831,5 @@ $env:JAVA_HOME = 'G:\Git\JAVA21'
   - `canBeRandomed(boolean)`（2.1.2 才有）→ 无此重载时保持默认（不随机），不会退化成「允许随机」。
   - `InventoryShopLayoutAccess.setCustomSeatState` + `CustomSeatState`/`SeatBadgeKind`（core 2.1.2）→ 旧核心静默跳过，仅失去表演者头像的席位徽标。
 - 结果：同一份 jar 上升期在 4.3.0/2.0.25 下可编译、运行期在 5.0.0/2.1.x 下仍走真实抬升与徽标。
-- 构建命令（本机）：`JAVA_HOME=G:/Git/JAVA21 ./gradlew build --no-daemon -Pcore_local_version=2.0.25 -Psre_local_version=4.3.0`，7 项测试全绿，产物 `build/libs/fengliang-1.1.0.jar`，已覆盖仓库根 `fengliang.jar`。
+- 构建命令（本机）：`JAVA_HOME=G:/Git/JAVA21 ./gradlew build --no-daemon -Pcore_local_version=2.0.25 -Psre_local_version=4.3.0`，4 项回归测试全绿（tests=4 / failures=0），产物 `build/libs/fengliang-1.1.0.jar`，已覆盖仓库根 `fengliang.jar`。
 - 注意：`fabric.mod.json` 的依赖下界仍是 `habitrain_core >=2.1.2` / `starrailexpress >=5.0.0`；若要在 4.3.0/2.0.25 服务器上加载，需要另出一版放宽下界的 jar。
