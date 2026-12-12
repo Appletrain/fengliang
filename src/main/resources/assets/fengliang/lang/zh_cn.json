@@ -123,6 +123,7 @@
   "book.fengliang.cleaner.story.title": "故事",
   "book.fengliang.cleaner.story.body": "（待补充）",
   "item.fengliang.cleaner.broom": "扫帚",
+  "item.fengliang.straw_broom": "扫帚",
   "message.fengliang.cleaner.start": "开始清理…按住右键保持 3 秒",
   "message.fengliang.cleaner.progress": "清理中… 还剩 %s 秒",
   "message.fengliang.cleaner.interrupted": "清理被打断",

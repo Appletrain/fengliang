@@ -17,13 +17,17 @@ import net.minecraft.world.item.component.ItemAttributeModifiers;
 /**
  * 本模组的物品注册。
  *
- * <p>目前只有冰淇淋：不可合成、无增益、无饱食度回复，但满饱食度也能吃。
+ * <p>目前包含：冰淇淋（不可合成、纯食物）、镇静试剂、扫帚（3D 模型工具）。
  */
 public final class ModItems {
 
     private static final ResourceKey<CreativeModeTab> FOOD_TAB = ResourceKey.create(
             Registries.CREATIVE_MODE_TAB,
             ResourceLocation.fromNamespaceAndPath("minecraft", "food_and_drinks"));
+
+    private static final ResourceKey<CreativeModeTab> TOOLS_TAB = ResourceKey.create(
+            Registries.CREATIVE_MODE_TAB,
+            ResourceLocation.fromNamespaceAndPath("minecraft", "tools_and_utilities"));
 
     public static final Item ICE_CREAM = Registry.register(
             BuiltInRegistries.ITEM,
@@ -70,6 +74,19 @@ public final class ModItems {
             ResourceLocation.fromNamespaceAndPath("fengliang", "sedative"),
             new SedativeItem(new Item.Properties().stacksTo(4)));
 
+    /**
+     * 扫帚：3D 模型的工具物品，归入原版 tools_and_utilities 标签页。
+     *
+     * <p>模型来自 {@code 扫帚.bbmodel}（Blockbench 自由模型，17 个立方体），由脚本导出成
+     * 原版物品模型（{@code assets/fengliang/models/item/straw_broom.json}），几何按比例缩到
+     * 1.8 格高、UV 从 128px 贴图折算到 0~16 空间。物品本身无自带逻辑，清洁工用它当清理工具
+     * （耐久 5 次由 {@link CleanerProvider} 运行时给 MAX_DAMAGE 组件写入，所以必须 stacksTo(1)）。
+     */
+    public static final Item STRAW_BROOM = Registry.register(
+            BuiltInRegistries.ITEM,
+            ResourceLocation.fromNamespaceAndPath("fengliang", "straw_broom"),
+            new Item(new Item.Properties().stacksTo(1)));
+
     private ModItems() {
     }
 
@@ -79,5 +96,7 @@ public final class ModItems {
                     entries.accept(ICE_CREAM);
                     entries.accept(SEDATIVE);
                 });
+        ItemGroupEvents.modifyEntriesEvent(TOOLS_TAB)
+                .register(entries -> entries.accept(STRAW_BROOM));
     }
 }
