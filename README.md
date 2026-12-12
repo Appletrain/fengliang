@@ -797,6 +797,7 @@ $env:JAVA_HOME = 'G:\Git\JAVA21'
 - `CleanerShopCooldownMixin` 的购买冷却豁免条件同步换成 `ModItems.STRAW_BROOM`。
 - 语言：`item.fengliang.straw_broom` = 扫帚 / Broom。
 - 行为、耐久（5 次）、15 秒冷却、200 金币商店价、打断判定均未改动。
+- **成品 jar 重新入库（2026-12-12 用户授权 D）**：远端 `61084cd` 曾删除 `fengliang-1.0.0.jar`、改为产物不入库；本次按用户要求把 jar 提交回仓库根目录，文件名仍为 `fengliang-1.0.0.jar`。注意该 jar 是 **v1.0.0 基线（SRE 4.3.0 / core 2.0.25）+ 扫帚** 的产物，与仓库当前 v1.1.0 源码基线不一致，自报版本也是 1.0.0，只适合配旧基线服务端。
 - **构建验证**：本改动最初在 v1.0.0 基线（SRE 4.3.0 / core 2.0.25）上 `gradlew build --no-daemon` 通过；rebase 到 v1.1.0（SRE 5.0.0 / core 2.1.2）后本地缺这两个依赖，**未再编译**。改动只新增 `ModItems` 条目与替换 `Items.BRUSH` 引用，不触碰 5.0.0 新增 API。
 
 ## 验证状态
