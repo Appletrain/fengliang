@@ -833,3 +833,13 @@ $env:JAVA_HOME = 'G:\Git\JAVA21'
 - 结果：同一份 jar 上升期在 4.3.0/2.0.25 下可编译、运行期在 5.0.0/2.1.x 下仍走真实抬升与徽标。
 - 构建命令（本机）：`JAVA_HOME=G:/Git/JAVA21 ./gradlew build --no-daemon -Pcore_local_version=2.0.25 -Psre_local_version=4.3.0`，4 项回归测试全绿（tests=4 / failures=0），产物 `build/libs/fengliang-1.1.0.jar`，已覆盖仓库根 `fengliang.jar`。
 - 注意：`fabric.mod.json` 的依赖下界仍是 `habitrain_core >=2.1.2` / `starrailexpress >=5.0.0`；若要在 4.3.0/2.0.25 服务器上加载，需要另出一版放宽下界的 jar。
+
+### 2026-12-12 code-review 复查后的修补
+
+- `CottonCarrierProvider.applyCottonHealthDamage`：改以上游 `baseHealth` 实际是否下降作为判定（原来是「调用过就算扣了」）。`hurt` 因免疫/已死亡没扣时回退到直接掉 1 朵，避免「这一下既没扣血也没棉花」。
+- `CoreCompat`：HUD 抬升量改为懒解析 + 缓存（原来在静态初始化里 `Class.forName` 且会触发客户端类初始化，专用服加载本类时会白撞一次异常）；`Class.forName(..., false, loader)` 不再触发静态初始化；缺字段时只打一条 debug。
+- `client.SeatStateCompat`：反射成员解析一次后缓存（原来 `renderWidget` 每帧都 `Class.forName` + `getMethods` + `getConstructor`），失败只告警一次，不刷屏。
+- `PerformerPlayerWidget`：选中态未变化时不再重复走上游反射；`renderWidget` 复用 `isSelected()`；顺带修掉 `info` 为 null 时 `getSkin()` 的 NPE。
+- `BetterDreamProvider.dreamCompatibility`：builder 转型改成 `instanceof` 兜底，上游换实现时不再在注册期抛 `ClassCastException`（原写法因模式变量作用域还编译不过，已改三元写法）。
+- 构建：`build` 成功，4 项回归测试全绿；`build/libs/fengliang-1.1.0.jar` 已覆盖仓库根 `fengliang.jar`。
+- 仍待确认：刀/枪这类只扣虚拟血量的伤害目前**只补棉花、不给速度**（`grantSpeed` 仍挂在原版 `AFTER_DAMAGE` 上），与「每次受到伤害获得速度 I」的描述不一致；要不要一起改等用户定。

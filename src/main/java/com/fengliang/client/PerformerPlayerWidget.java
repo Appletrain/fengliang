@@ -19,6 +19,8 @@ public final class PerformerPlayerWidget extends Button {
     private final PlayerInfo info;
     @SuppressWarnings("unused")
     private Component displayText = Component.empty();
+    /** 上一次同步给上游的选中态；避免每帧重复设置席位徽标。 */
+    private boolean appliedSeatState;
 
     public PerformerPlayerWidget(int x, int y, int width, int height, PlayerInfo info) {
         super(x, y, width, height, Component.literal(safeName(info)),
@@ -46,28 +48,36 @@ public final class PerformerPlayerWidget extends Button {
     }
 
     public void refreshSeatState() {
-        boolean selected = !this.name.isEmpty() && Objects.equals(this.name, PerformerClientState.targetName);
-        if (selected) {
-            Component badge = Component.translatable("inventory.habitrain_core.player_strip.badge.selected");
-            this.displayText = badge;
-            SeatStateCompat.setCustomSeatState(this, badge, true);
-        } else {
-            this.displayText = Component.empty();
-            SeatStateCompat.setCustomSeatState(this, null, false);
+        boolean selected = isSelected();
+        // 每帧都会调用：状态没变就不重复走上游反射。
+        if (selected == appliedSeatState) {
+            return;
         }
+        appliedSeatState = selected;
+        Component badge = selected
+                ? Component.translatable("inventory.habitrain_core.player_strip.badge.selected")
+                : Component.empty();
+        this.displayText = badge;
+        SeatStateCompat.setCustomSeatState(this, badge, selected);
+    }
+
+    private boolean isSelected() {
+        return !this.name.isEmpty() && Objects.equals(this.name, PerformerClientState.targetName);
     }
 
     @Override
     public void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         refreshSeatState();
-        boolean selected = !this.name.isEmpty() && Objects.equals(this.name, PerformerClientState.targetName);
+        boolean selected = isSelected();
         int px = getX();
         int py = getY();
         int w = getWidth();
         int h = getHeight();
         graphics.fill(px, py, px + w, py + h,
                 selected ? 0xC0307030 : (isHoveredOrFocused() ? 0xC0505050 : 0xA0202020));
-        ResourceLocation skin = this.info.getSkin() == null ? null : this.info.getSkin().texture();
+        ResourceLocation skin = this.info == null || this.info.getSkin() == null
+                ? null
+                : this.info.getSkin().texture();
         int head = h - 4;
         if (skin != null) {
             graphics.blit(skin, px + 2, py + 2, head, head, 8.0F, 8.0F, 8, 8, 64, 64);

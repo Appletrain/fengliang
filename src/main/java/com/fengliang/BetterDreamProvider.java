@@ -348,7 +348,12 @@ public final class BetterDreamProvider {
         Object builder = CoreCompat.sparseSlotKey(
                 RoleCompatibilityProfile.builder(), DreamPlayerComponent.KEY);
         builder = CoreCompat.canBeRandomed(builder, false);
-        return ((RoleCompatibilityProfile.Builder) builder)
+        RoleCompatibilityProfile.Builder typed =
+                builder instanceof RoleCompatibilityProfile.Builder compatible
+                        ? compatible
+                        // 上游若换了 builder 实现，退回最小可用的档案，别在注册期抛 ClassCastException 崩服。
+                        : RoleCompatibilityProfile.builder();
+        return typed
                 .canSeeCoin()
                 .occupiedRoleCount(ModRoles.DREAM.getOccupiedRoleCount())
                 .build();

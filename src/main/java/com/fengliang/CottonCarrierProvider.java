@@ -234,7 +234,7 @@ public final class CottonCarrierProvider {
         }
     }
 
-    /** @return {@code true} 表示虚拟血量已扣减，棉花留给 tick 差值补发；{@code false} 表示无虚拟血条。 */
+    /** @return {@code true} 表示虚拟血量确实被扣减（棉花留给 tick 差值补发）；{@code false} 表示没有可扣的虚拟血条。 */
     private static boolean applyCottonHealthDamage(ServerPlayer player, DamageSource source) {
         DreamHealthComponent health = DreamHealthComponent.KEY.maybeGet(player).orElse(null);
         if (health == null || health.baseHealth <= 0) {
@@ -243,8 +243,10 @@ public final class CottonCarrierProvider {
         ServerPlayer attacker = source.getEntity() instanceof ServerPlayer other && other != player
                 ? other
                 : null;
+        int before = health.baseHealth;
         health.hurt(attacker, COTTON_HEALTH_DAMAGE, COTTON_DEATH_REASON);
-        return true;
+        // 以上游实际扣血结果为准：hurt 因免疫/已死亡等原因没扣时，回退到直接掉落，避免「这一下什么都不给」。
+        return health.baseHealth < before;
     }
 
     /**
