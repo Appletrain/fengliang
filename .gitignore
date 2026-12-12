@@ -34,3 +34,6 @@ libs/*.jar
 # 本地备份副本
 src.bak_*/
 *.bak_*
+
+# Office 临时锁文件
+~$*
