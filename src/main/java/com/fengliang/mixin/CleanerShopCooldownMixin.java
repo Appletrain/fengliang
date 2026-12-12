@@ -1,7 +1,6 @@
 package com.fengliang.mixin;
 
 import com.fengliang.CleanerProvider;
-import com.fengliang.ModItems;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
@@ -9,6 +8,7 @@ import io.wifi.starrailexpress.index.TMMItems;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemCooldowns;
+import net.minecraft.world.item.Items;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -36,7 +36,7 @@ public abstract class CleanerShopCooldownMixin {
             Item item,
             Operation<Boolean> original) {
         if (CleanerProvider.isLocalCleaner(this.player)
-                && (item == ModItems.STRAW_BROOM || item == TMMItems.BODY_BAG)) {
+                && (item == Items.BRUSH || item == TMMItems.BODY_BAG)) {
             return false;
         }
         return original.call(cooldowns, item);

@@ -39,6 +39,7 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.EntityHitResult;
 
@@ -197,15 +198,15 @@ public final class CleanerProvider {
     }
 
     public static ItemStack newBroom() {
-        // 物品自带名称「扫帚」，不再套自定义名，避免名字被渲染成斜体。
-        ItemStack stack = new ItemStack(ModItems.STRAW_BROOM);
+        ItemStack stack = new ItemStack(Items.BRUSH);
+        stack.set(DataComponents.CUSTOM_NAME, Component.translatable("item.fengliang.cleaner.broom"));
         stack.set(DataComponents.MAX_DAMAGE, BROOM_MAX_USES);
         stack.set(DataComponents.DAMAGE, 0);
         return stack;
     }
 
     private static boolean isBroom(ItemStack stack) {
-        return stack.is(ModItems.STRAW_BROOM) && stack.getMaxDamage() == BROOM_MAX_USES;
+        return stack.is(Items.BRUSH) && stack.getMaxDamage() == BROOM_MAX_USES;
     }
 
     public static List<ShopEntry> shopEntries() {
@@ -297,8 +298,8 @@ public final class CleanerProvider {
             return InteractionResult.PASS;
         }
 
-        if (actor.getCooldowns().isOnCooldown(ModItems.STRAW_BROOM)) {
-            float percent = actor.getCooldowns().getCooldownPercent(ModItems.STRAW_BROOM, 0.0F);
+        if (actor.getCooldowns().isOnCooldown(Items.BRUSH)) {
+            float percent = actor.getCooldowns().getCooldownPercent(Items.BRUSH, 0.0F);
             int remainSeconds = Math.max(1,
                     (int) Math.ceil(percent * (BROOM_USE_COOLDOWN_TICKS / 20.0F)));
             hint(actor, Component.translatable(
@@ -477,7 +478,7 @@ public final class CleanerProvider {
         ServerPlayNetworking.send(player, new CleanerStopS2CPayload());
         body.discard();
         consumeBroom(player, liveMainHandBroom);
-        player.getCooldowns().addCooldown(ModItems.STRAW_BROOM, BROOM_USE_COOLDOWN_TICKS);
+        player.getCooldowns().addCooldown(Items.BRUSH, BROOM_USE_COOLDOWN_TICKS);
         int rewarded = rewardKillerTeam(player);
         player.displayClientMessage(Component.translatable(
                 "message.fengliang.cleaner.done", rewarded, REWARD_COINS), true);

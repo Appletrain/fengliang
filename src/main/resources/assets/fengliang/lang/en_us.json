@@ -123,7 +123,6 @@
   "book.fengliang.cleaner.story.title": "Story",
   "book.fengliang.cleaner.story.body": "(to be written)",
   "item.fengliang.cleaner.broom": "Broom",
-  "item.fengliang.straw_broom": "Broom",
   "message.fengliang.cleaner.start": "Cleaning… keep holding right-click for 3 seconds",
   "message.fengliang.cleaner.progress": "Cleaning… %s s left",
   "message.fengliang.cleaner.interrupted": "Cleaning interrupted",
