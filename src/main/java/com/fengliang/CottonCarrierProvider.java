@@ -94,6 +94,16 @@ public final class CottonCarrierProvider {
     /** 玩家 UUID -> 已连续蹲下的 tick 数；松开或失去资格时立即移除。 */
     private static final Map<UUID, Integer> CROUCH_TICKS = new ConcurrentHashMap<>();
     private static final Map<UUID, Long> LAST_DEATH_TICK = new ConcurrentHashMap<>();
+    /**
+     * 玩家 UUID -> 上一次观测到的虚拟血量（{@code DreamHealthComponent.baseHealth}）。
+     *
+     * <p>2026-12-12 用户口径：刀/枪等对局伤害只扣虚拟血量，不走原版 {@code LivingEntity#hurt}，
+     * 因此 {@code ServerLivingEntityEvents.AFTER_DAMAGE} 不触发、棉花一粒都不掉。
+     * 改为每 tick 对比虚拟血量前后值，少几点补几朵棉花。
+     */
+    private static final Map<UUID, Integer> LAST_COTTON_HEALTH = new ConcurrentHashMap<>();
+    /** 单次同步最多补发的棉花数；超过说明血量被上游重置（换局/换职业），只更新快照不发棉花。 */
+    private static final int MAX_COTTON_DROP_PER_SYNC = 20;
 
     private CottonCarrierProvider() {
     }
@@ -134,6 +144,7 @@ public final class CottonCarrierProvider {
                     public void onAssigned(ServerPlayer player, RoleHookContext ctx) {
                         CARRIERS.add(player.getUUID());
                         CROUCH_TICKS.remove(player.getUUID());
+                        LAST_COTTON_HEALTH.remove(player.getUUID());
                     }
 
                     @Override
@@ -141,6 +152,7 @@ public final class CottonCarrierProvider {
                         UUID id = player.getUUID();
                         CARRIERS.remove(id);
                         CROUCH_TICKS.remove(id);
+                        LAST_COTTON_HEALTH.remove(id);
                     }
 
                     @Override
@@ -162,6 +174,7 @@ public final class CottonCarrierProvider {
         OnGameStarted.EVENT.register(level -> {
             CROUCH_TICKS.clear();
             LAST_DEATH_TICK.clear();
+            LAST_COTTON_HEALTH.clear();
         });
         OnGameEnd.EVENT.register((level, game) -> clearRoundState());
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
@@ -169,6 +182,7 @@ public final class CottonCarrierProvider {
             CARRIERS.remove(id);
             CROUCH_TICKS.remove(id);
             LAST_DEATH_TICK.remove(id);
+            LAST_COTTON_HEALTH.remove(id);
         });
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> clearRoundState());
     }
@@ -177,6 +191,7 @@ public final class CottonCarrierProvider {
         CARRIERS.clear();
         CROUCH_TICKS.clear();
         LAST_DEATH_TICK.clear();
+        LAST_COTTON_HEALTH.clear();
     }
 
     public static List<ShopEntry> shopEntries() {
@@ -211,20 +226,51 @@ public final class CottonCarrierProvider {
             return;
         }
         grantSpeed(player);
-        Block.popResource(player.level(), player.blockPosition(),
-                new ItemStack(Items.WHITE_DYE, COTTON_DROP_PER_HURT));
-        applyCottonHealthDamage(player, source);
+        // 虚拟血量正常扣减时，棉花由 tick 差值统一补发（覆盖刀/枪等不走原版 hurt 的伤害来源）；
+        // 只有该玩家拿不到虚拟血条时，才退回「原版伤害直接掉一朵」的旧行为。
+        if (!applyCottonHealthDamage(player, source)) {
+            Block.popResource(player.level(), player.blockPosition(),
+                    new ItemStack(Items.WHITE_DYE, COTTON_DROP_PER_HURT));
+        }
     }
 
-    private static void applyCottonHealthDamage(ServerPlayer player, DamageSource source) {
+    /** @return {@code true} 表示虚拟血量已扣减，棉花留给 tick 差值补发；{@code false} 表示无虚拟血条。 */
+    private static boolean applyCottonHealthDamage(ServerPlayer player, DamageSource source) {
         DreamHealthComponent health = DreamHealthComponent.KEY.maybeGet(player).orElse(null);
         if (health == null || health.baseHealth <= 0) {
-            return;
+            return false;
         }
         ServerPlayer attacker = source.getEntity() instanceof ServerPlayer other && other != player
                 ? other
                 : null;
         health.hurt(attacker, COTTON_HEALTH_DAMAGE, COTTON_DEATH_REASON);
+        return true;
+    }
+
+    /**
+     * 对比虚拟血量快照：少几点就在脚下补几朵棉花。
+     *
+     * <p>首次观测只记录基线；血量回升（脱战回复）只更新基线；玩家已死亡时交给
+     * {@link #handleCarrierDeath} 的 10 朵棉花，这里不再补发。
+     */
+    private static void syncCottonHealth(ServerPlayer player) {
+        UUID id = player.getUUID();
+        DreamHealthComponent health = DreamHealthComponent.KEY.maybeGet(player).orElse(null);
+        if (health == null) {
+            LAST_COTTON_HEALTH.remove(id);
+            return;
+        }
+        int current = health.baseHealth;
+        Integer last = LAST_COTTON_HEALTH.put(id, current);
+        if (last == null) {
+            return;
+        }
+        int lost = last - current;
+        if (lost <= 0 || lost > MAX_COTTON_DROP_PER_SYNC || !player.isAlive()) {
+            return;
+        }
+        Block.popResource(player.level(), player.blockPosition(),
+                new ItemStack(Items.WHITE_DYE, lost));
     }
 
     private static void onDeath(LivingEntity entity, DamageSource source) {
@@ -265,6 +311,7 @@ public final class CottonCarrierProvider {
                 CROUCH_TICKS.remove(id);
                 continue;
             }
+            syncCottonHealth(player);
             if (!player.isShiftKeyDown()) {
                 CROUCH_TICKS.remove(id);
                 continue;

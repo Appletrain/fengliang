@@ -144,7 +144,7 @@ noellesroles:cotton_carrier
 平民阵营
 每次受到伤害，获得速度 I 持续 10 秒；若已有速度则提升一级（速度 I → II → III → IV → V），最高速度 V，每次获得都会刷新 10 秒持续时间。
 吃下熟鸡肉或西瓜片同样按此规则叠加速度。
-虚拟血量与 Dream 同源（上限、脱战回复、归零致死全部照 Dream 的规则）：每受一次原版伤害扣 1 点，同时在脚下掉 1 份棉花。死亡时在死亡地点生成 10 份棉花。
+虚拟血量与 Dream 同源（上限、脱战回复、归零致死全部照 Dream 的规则）：虚拟血量每少 1 点，就在脚下掉 1 份棉花（原版伤害、刀、枪等一切会扣虚拟血量的来源都算）。死亡时在死亡地点生成 10 份棉花。
 商店可购买「非常美味的炸鸡（熟鸡肉）」与「瓦特灭冷（西瓜片）」，各 88 金币。
 持续蹲下每 5 秒获得 1 个棉花（白色染料）；中途站起或松开潜行会重置计时。
 手持棉花对其他玩家右键，消耗 1 个棉花，让对方获得 3 金币。
@@ -808,3 +808,16 @@ $env:JAVA_HOME = 'G:\Git\JAVA21'
   - 将 `BetterDreamProvider` 升级为 `.sparseSlotKey(DreamPlayerComponent.KEY)`，补齐 `ModdedRoleRemoved` 退职状态清理，并统一 `canBeRandomed(false)`。
   - 修复 `CottonCarrierProvider` 在 SRE 对局击杀（`GameUtils.killPlayer` → `OnPlayerDeath`）下不触发原版 `AFTER_DEATH` 导致死亡不掉 10 朵棉花的 Bug，补齐 `OnPlayerDeath` 监听与 2-tick 死亡去重。
   - 适配新版 4 段背包选人条 `SeatBadgeKind.SELECTED`，并将修女 / 表演者 / 养菇人 / 旱冰运动员 4 个自定义右下角 HUD 抬升至 `54px`（打开屏幕时自动隐藏），修复非 2 的幂次贴图实现 `blocks.png-atlas` 零降级警告，中英双语键 100% 对齐。
+
+---
+
+## 2026-12-12 棉花搬运工：掉血不掉棉花的根因与修复
+
+- **现象**：棉花搬运工的专属血条（`DreamHealthComponent`，与 Dream 同源）每次下降，脚下一朵棉花都不掉。
+- **根因**：掉棉花原先只挂在 `ServerLivingEntityEvents.AFTER_DAMAGE` 上，而 SRE 对局里的刀/枪伤害直接扣虚拟血量，不走原版 `LivingEntity#hurt`，事件根本不触发。与 12-11「死亡不掉 10 朵」是同一类上游绕过原版事件的根因。
+- **修复（`CottonCarrierProvider`）**：
+  - 新增 `LAST_COTTON_HEALTH` 快照 + `syncCottonHealth(player)`，在已有的 `END_SERVER_TICK` 搬运工循环里逐 tick 对比 `DreamHealthComponent.baseHealth`，**少几点就在脚下补几朵棉花**（`Block.popResource`，掉落方式不变）。
+  - 原版伤害路径不再直接掉棉花，改由同一处差值统一补发，避免同一次伤害掉两次；只有玩家拿不到虚拟血条（`maybeGet` 为空或 `baseHealth <= 0`）时才回退到旧行为直接掉 1 朵。
+  - 首次观测只记基线；血量回升（脱战回复）只更新基线；单次差值 > 20 视为上游重置（换局/换职业），只更新快照不发棉花；玩家已死亡时交给死亡掉落的 10 朵，不再补发。
+  - 快照在 `onAssigned` / `onLost` / `OnGameStarted` / `OnGameEnd` / 断线 / 停服全部清理，不跨局残留。
+- **验证状态**：仅完成代码修改与编译，未实机验证（需要一局内用刀/枪确认「扣 1 点血 → 脚下掉 1 朵」）。
