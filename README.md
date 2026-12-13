@@ -718,8 +718,8 @@ noellesroles:mushroom_grower
 ## 依赖
 
 - Minecraft 1.21.1 / Fabric Loader ≥ 0.18.2 / Java 21 / Fabric API
-- `habitrain_core` ≥ 2.0.25
-- `star_rail_express` ~4.3.0
+- `habitrain_core` ≥ 2.0.26（与上游 `habitrain-core` README「接入依赖」给出的附属模组声明一致；本仓 `libs/` 仍为 2.0.25，按该版本 API 编译，实际安装 2.0.39 已验证可加载）
+- `star_rail_express` ~4.3.0（同上，上游声明原文；4.4.0 / 5.0.0 不在范围内，换新版需另出 jar）
 - 本地构建优先使用 `libs/` 内的 JAR（Scheme A）：`sre_local_version=4.3.0` / `core_local_version=2.0.25`；缺失时回退 Maven 的 `sre_version=5.0.0` / `core_version=2.1.2`。**当前代码按本地 4.3.0 / 2.0.25 的 API 编写**，未升级基线前不要删这两个 JAR。
 - 词条与角色都注册进 SRE / harpy 的既有系统（`SREModifier`、habitrain v2 `RoleDefinition`），不需要额外的第三方依赖。
 
@@ -758,7 +758,7 @@ $env:JAVA_HOME = 'G:\Git\JAVA21'
 ### 版本耦合（真正的危险点）
 
 - 62 个 `@Mixin`（61 常驻 + 1 可选），`fengliang.mixins.json` 为 `required: true` /
-  `defaultRequire: 1`，依赖 `star_rail_express ~4.3.0`、`habitrain_core >=2.0.25`。
+  `defaultRequire: 1`，依赖 `star_rail_express ~4.3.0`、`habitrain_core >=2.0.26`。
 - 上游只要改一个方法名或描述符，注入即失败 —— 表现为**服务端直接起不来**，不是功能降级。
   上公共服前务必锁死上游版本并先开测服验证；升级上游后崩溃，优先怀疑这里。
 - 缓解措施：全仓 **0 个 `@Overwrite`、0 个 `@Redirect`**，统一用 MixinExtras 的
@@ -832,7 +832,7 @@ $env:JAVA_HOME = 'G:\Git\JAVA21'
   - `InventoryShopLayoutAccess.setCustomSeatState` + `CustomSeatState`/`SeatBadgeKind`（core 2.1.2）→ 旧核心静默跳过，仅失去表演者头像的席位徽标。
 - 结果：同一份 jar 上升期在 4.3.0/2.0.25 下可编译、运行期在 5.0.0/2.1.x 下仍走真实抬升与徽标。
 - 构建命令（本机）：`JAVA_HOME=G:/Git/JAVA21 ./gradlew build --no-daemon -Pcore_local_version=2.0.25 -Psre_local_version=4.3.0`，4 项回归测试全绿（tests=4 / failures=0），产物 `build/libs/fengliang-1.1.0.jar`，已覆盖仓库根 `fengliang.jar`。
-- 注意：`fabric.mod.json` 的依赖下界仍是 `habitrain_core >=2.1.2` / `starrailexpress >=5.0.0`；若要在 4.3.0/2.0.25 服务器上加载，需要另出一版放宽下界的 jar。
+- 注意：当时 `fabric.mod.json` 的依赖下界仍是 `habitrain_core >=2.1.2` / `starrailexpress >=5.0.0`，在 4.3.0/2.0.25 服务器上会被 Fabric 依赖解析直接挡掉；该问题已于 2026-12-13 修正，见下条。
 
 ### 2026-12-12 code-review 复查后的修补
 
@@ -843,3 +843,25 @@ $env:JAVA_HOME = 'G:\Git\JAVA21'
 - `BetterDreamProvider.dreamCompatibility`：builder 转型改成 `instanceof` 兜底，上游换实现时不再在注册期抛 `ClassCastException`（原写法因模式变量作用域还编译不过，已改三元写法）。
 - 构建：`build` 成功，4 项回归测试全绿；`build/libs/fengliang-1.1.0.jar` 已覆盖仓库根 `fengliang.jar`。
 - 仍待确认：刀/枪这类只扣虚拟血量的伤害目前**只补棉花、不给速度**（`grantSpeed` 仍挂在原版 `AFTER_DAMAGE` 上），与「每次受到伤害获得速度 I」的描述不一致；要不要一起改等用户定。
+
+### 2026-12-13 放宽 `fabric.mod.json` 依赖下界（修复整合包加载失败）
+
+- 症状：客户端加载服主 AutoModpack 整合包（`play.simpfun.cn-20674`）时，Fabric 报
+  `HARD_DEP_NO_CANDIDATE noellesroles 1.1.0 {depends habitrain_core @ [>=2.1.2]}` 与
+  `{depends starrailexpress @ [>=5.0.0]}`，而整合包内实际是 `habitrain_core 2.0.39` + `starrailexpress 4.3.0`
+  —— 依赖解析阶段直接失败，游戏起不来。
+- 根因：字节码本身是旧基线（4.3.0 / 2.0.25）的，`CoreCompat` / `SeatStateCompat` 做反射降级，代码没有问题；
+  只是 2026-12-11 那次「5.0.0 全面适配」把 `depends` 下界写进了 `fabric.mod.json`，回落编译基线时没同步改回来。
+- 修法：`depends` 改为上游 `habitrain-core` README「接入依赖」给出的附属模组标准声明
+  —— `"habitrain_core": ">=2.0.26"`、`"starrailexpress": "~4.3.0"`。未改任何 class、未改版本号。
+- 字节码兼容性核对：把成品 jar 的全部常量池引用与 `libs/star_rail_express-4.3.0.jar` + `libs/habitrain_core-2.0.25.jar`
+  做符号级比对，上游类缺失 **0 个**；被报「缺失成员」的 15 条全部是 `PuppeteerBodyEntity#method_xxx`
+  这类继承自 MC 原版的方法（解析器不跟 MC 层，属误报）。结论：放宽下界不会引发 `NoClassDefFoundError` / `NoSuchMethodError`。
+- 构建：`JAVA_HOME=G:/Git/JAVA21 ./gradlew build --no-daemon -Pcore_local_version=2.0.25 -Psre_local_version=4.3.0`
+  → 4 项回归测试全绿（tests=4 / failures=0）；`copyRootJar` 因项目根目录里的 `.gradle` 锁文件被判为不可读而失败（Gradle 9.6 新行为），
+  产物 `build/libs/fengliang.jar` 本身正常，已手工覆盖三处（见下）。
+- 同步产物（四份 md5 一致 `ef0870424ce5de2f694012f226bdf57f`，948113 字节）：
+  `mods/fengliang/build/libs/fengliang.jar`、`mods/fengliang/fengliang.jar`、`dist/fengliang-1.1.0.jar`、
+  `G:/Git/列车/哈比列车角色接口v2接入包/新的开始/fengliang.jar`；改前的旧版各留 `.bak_20261213_2140`。
+- 仍待确认：`starrailexpress ~4.3.0` 是上游文档原文，代价是同一份 jar **不能**用在 4.4.0 / 5.0.0 服务器上；
+  若以后上游升版，需要按新基线重出 jar 或改成更宽的区间。
