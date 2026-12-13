@@ -33,6 +33,7 @@ import io.wifi.starrailexpress.cca.SREPlayerMoodComponent;
 import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
 import io.wifi.starrailexpress.event.OnGameEnd;
 import io.wifi.starrailexpress.event.OnGameStarted;
+import io.wifi.starrailexpress.game.GameUtils;
 import io.wifi.starrailexpress.event.OnPlayerDeathWithKiller;
 import io.wifi.starrailexpress.event.ShouldGiveKillerBalance;
 import io.wifi.starrailexpress.util.ShopEntry;
@@ -540,7 +541,8 @@ public final class NunProvider {
     private static boolean isAdventure(ServerPlayer player) {
         return player.isAlive()
                 && !player.isSpectator()
-                && player.gameMode.getGameModeForPlayer() == GameType.ADVENTURE;
+                && player.gameMode.getGameModeForPlayer() == GameType.ADVENTURE
+                && GameUtils.isPlayerAliveAndSurvival(player);
     }
 
     public static Item wreathItem() {
