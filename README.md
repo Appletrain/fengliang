@@ -892,6 +892,6 @@ $env:JAVA_HOME = 'G:\Git\JAVA21'
 - **揭示状态**：接收者的 `TRIGGERED` 记录被清掉，重新从「未揭示」开始（`4A`）；死者的记录同时清理。
 - **纯逻辑与测试**：`YuaiModifier.canHoldYuaiFlags(...)` 抽成纯函数（与 `MushroomConstants.isGoodTeamFlags` 同风格），新增用例 `yuaiTransferOnlyForGoodOrKillerFactions` 覆盖三种合法阵营与两种中立排除。
 - **构建**：`JAVA_HOME=G:/Git/JAVA21 ./gradlew build --no-daemon -Pcore_local_version=2.0.25 -Psre_local_version=4.3.0` → 6 项回归测试全绿（tests=6 / failures=0）；`copyRootJar` 仍因 `.gradle` 锁文件失败，已手工覆盖。
-- **同步产物**（四份 md5 一致 `0b0dfe36c1a23048b3c90811e0de43cd`，953088 字节）：`build/libs/fengliang.jar`、`fengliang.jar`、`dist/fengliang-1.1.0.jar`、`G:/Git/列车/哈比列车角色接口v2接入包/新的开始/fengliang.jar`；改前旧版各留 `.bak_20261213_2237`。
+- **同步产物**（四份 md5 一致 `78489ed8794cad23424456a14253503c`，953264 字节（合并上游 6e17c9f 后重出））：`build/libs/fengliang.jar`、`fengliang.jar`、`dist/fengliang-1.1.0.jar`、`G:/Git/列车/哈比列车角色接口v2接入包/新的开始/fengliang.jar`；改前旧版各留 `.bak_20261213_2237` / `.bak_20261213_2242`。
 - **未实机验证**：转移链路需要一局内「雨爱持有者被杀 / 摔死」各测一次。
 - **code-review 复查后补的 1 处**：`CottonCarrierProvider.onDamage` 增加 `player.getHealth() <= 0` 守卫——致命一击当场多掉 1 朵会让「只结算 10 朵」多算，命中致死时跳过单朵掉落，交给死亡结算。
