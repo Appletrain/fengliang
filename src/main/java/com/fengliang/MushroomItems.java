@@ -72,23 +72,32 @@ public final class MushroomItems {
     }
 
     /**
-     * 收获时随机给一只蘑菇。
-     *
-     * <p>用户 2026-12-02 概率表（合计 100%）：见手青 35%、毒蘑菇 5%、未知蘑菇 30%、
-     * 孢子菇 30%。孢子本身不产出（只能从商店买），所以不在这张表里。
+     * 收获时随机给一只蘑菇（附近无尸体）。
      */
     public static ItemStack randomMushroom(RandomSource random) {
-        int roll = random.nextInt(100);
-        Item item;
-        if (roll < 35) {
-            item = BLUE_BOLETE;
-        } else if (roll < 40) {
-            item = POISON_MUSHROOM;
-        } else if (roll < 70) {
-            item = UNKNOWN_MUSHROOM;
-        } else {
-            item = SPORE_BOMB;
+        return randomMushroom(random, false);
+    }
+
+    /**
+     * 收获时随机给一只蘑菇。
+     *
+     * <p>2026-12-13 用户口径：两段判定。
+     * <ol>
+     *   <li>第一次判定「是不是毒蘑菇」：15%；{@code nearCorpse} 时 +10 → 25%。</li>
+     *   <li>没中再按旧表抽：见手青 35、未知蘑菇 30、孢子菇 30（原毒蘑菇 5% 已并入第一次判定，
+     *       因此旧表按 35:30:30 归一，毒蘑菇总概率正好 15% / 25%）。</li>
+     * </ol>
+     * 加成只作用于第一次判定，第二次判定的比例不随尸体变化。
+     */
+    public static ItemStack randomMushroom(RandomSource random, boolean nearCorpse) {
+        if (random.nextInt(100) < MushroomConstants.poisonChancePercent(nearCorpse)) {
+            return new ItemStack(POISON_MUSHROOM);
         }
+        Item item = switch (MushroomConstants.secondTableRoll(random.nextInt(MushroomConstants.OLD_TABLE_TOTAL))) {
+            case BLUE_BOLETE -> BLUE_BOLETE;
+            case UNKNOWN_MUSHROOM -> UNKNOWN_MUSHROOM;
+            case SPORE_BOMB -> SPORE_BOMB;
+        };
         return new ItemStack(item);
     }
 }

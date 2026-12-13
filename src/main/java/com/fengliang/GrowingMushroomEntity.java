@@ -160,7 +160,7 @@ public class GrowingMushroomEntity extends Entity {
                 getStage(), getPicks(), MushroomConstants.isKillerTeam(player), player.getAbilities().mayBuild)) {
             case PASS -> InteractionResult.PASS;
             case PICK -> {
-                ItemStack loot = MushroomItems.randomMushroom(this.random);
+                ItemStack loot = MushroomItems.randomMushroom(this.random, nearbyFreshCorpse() != null);
                 if (!player.addItem(loot)) {
                     player.drop(loot, false);
                 }
@@ -215,7 +215,7 @@ public class GrowingMushroomEntity extends Entity {
             return true;
         }
         if (isRipe() && MushroomConstants.isKillerTeam(attacker)) {
-            ItemStack loot = MushroomItems.randomMushroom(this.random);
+            ItemStack loot = MushroomItems.randomMushroom(this.random, nearbyFreshCorpse() != null);
             if (!attacker.addItem(loot)) {
                 attacker.drop(loot, false);
             }

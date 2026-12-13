@@ -142,12 +142,13 @@ noellesroles:cotton_admin
 noellesroles:cotton_carrier
 
 平民阵营
-每次受到伤害，获得速度 I 持续 10 秒；若已有速度则提升一级（速度 I → II → III → IV → V），最高速度 V，每次获得都会刷新 10 秒持续时间。
-吃下熟鸡肉或西瓜片同样按此规则叠加速度。
-虚拟血量与 Dream 同源（上限、脱战回复、归零致死全部照 Dream 的规则）：虚拟血量每少 1 点，就在脚下掉 1 份棉花（原版伤害、刀、枪等一切会扣虚拟血量的来源都算）。死亡时在死亡地点生成 10 份棉花。
+每次受到伤害，获得速度 I 持续 10 秒；若已有速度则提升一级（速度 I → II → III → IV → V），最高速度 V，每次获得都会刷新 10 秒持续时间。吃下熟鸡肉或西瓜片同样按此规则叠加速度。
+每次受到伤害就在脚下掉 1 份棉花（白色染料），**不看虚拟血量**；刀 / 枪等一击必杀只结算死亡掉落，不额外再掉 1 份。
+死亡时在死亡地点生成 10 份棉花：玩家击杀、毒杀、环境死亡都算，由「死亡事件 + tick 侦测变身旁观者」双保险结算，同一 tick 内去重。
+虚拟血条（`DreamHealthComponent`）仍保留：Dream 的铁斧 / 钻石剑 / 重锤会直接扣虚拟血量、不走原版受伤事件，因此按差值补同等数量的棉花。
 商店可购买「非常美味的炸鸡（熟鸡肉）」与「瓦特灭冷（西瓜片）」，各 88 金币。
 持续蹲下每 5 秒获得 1 个棉花（白色染料）；中途站起或松开潜行会重置计时。
-手持棉花对其他玩家右键，消耗 1 个棉花，让对方获得 3 金币。
+手持白色染料对其他玩家右键，消耗 1 个，让对方获得 3 金币；**任何存活玩家**都能这么送，不再限制必须是棉花搬运工本人。
 
 搬得越多，跑得越快。
 ```
@@ -272,8 +273,8 @@ noellesroles:mushroom_grower
 阵营判定（2026-12-09 修正）：角色定义改为 `.neutral().neutralForKiller()`，与上游秃鹫（Vulture）完全一致——结算时归入中立列、左上角使用秃鹫同款图标，胜负仍按杀手阵营结算（`winWithKiller`）。
 你是养菇人，靠一手菌类栽培，为杀手阵营提供各种便利。
 
-【商店】蘑菇孢子 100、见手青 25、孢子菇 50、未知蘑菇 50、毒蘑菇 250，不限购。
-【蘑菇孢子】右键任意方块种下一株蘑菇（冒险模式也能种），15 秒长成红蘑菇、再 15 秒长成绯红菌（成熟，共 30 秒）。成熟后右键采摘，最多 3 次，每次按概率得到一只蘑菇：见手青 35%、未知蘑菇 30%、孢子菇 30%、毒蘑菇 5%。同时最多存在 3 株。附近 3 格内有尸体时生长翻倍，并且每进入下一阶段消耗一具尸体、把它变成骷髅；已经是骷髅的不加速也不再被消耗。
+【商店】蘑菇孢子首购 100、买过一次后 75（按玩家各自计数，每局重置）；见手青 25、孢子菇 50、未知蘑菇 50、毒蘑菇 250，不限购。
+【蘑菇孢子】右键任意方块种下一株蘑菇（冒险模式也能种），15 秒长成红蘑菇、再 15 秒长成绯红菌（成熟，共 30 秒）。成熟后右键采摘（或被杀手打碎），最多 3 次，每次两段判定：先判「是不是毒蘑菇」——15%，蘑菇 3 格内有未吸成骷髅的尸体时 +10 → 25%；没中再按旧表抽见手青 35、未知蘑菇 30、孢子菇 30（毒蘑菇已抽走，按 35:30:30 归一）。加成只作用于第一次判定，旧表比例不变。同时最多存在 3 株。附近 3 格内有尸体时生长翻倍，并且每进入下一阶段消耗一具尸体、把它变成骷髅；已经是骷髅的不加速也不再被消耗。
 【孢子菇】右键种下一朵棕蘑菇地雷，同时最多 3 朵。除你以外的人靠近 3 格就会爆开，爆炸不造成任何伤害，只让范围内所有人获得缓慢、失明与幻觉。
 【见手青】混入食物或饮料，吃下的人即使心情是满的也会陷入幻觉，并立刻降低 25 点心情（只对好人阵营生效）。
 【未知蘑菇】混入食物或饮料，吃下后获得随机药水效果。
@@ -647,6 +648,11 @@ noellesroles:mushroom_grower
 - 触发时：
   - 词条对持有者解锁（`YuaiRevealS2CPayload` → 客户端本地去掉隐藏标记）
   - 给**全场所有在线玩家**（含旁观者、跨维度）播放一遍 `雨爱`，整局只一次，不重播
+- **死亡转移**（2026-12-13，同「诅咒」的 remove + add，全场仍只 1 个）：
+  - 击杀者存在且其阵营能挂雨爱（平民 / 警长 / 杀手）→ 直接转给击杀者（队友误杀也照转）
+  - 击杀者是中立 / 杀手中立、或根本没有击杀者（摔死、毒死等）→ 在**存活且能挂雨爱**的玩家里随机
+  - 一个合法目标都没有 → 给存活的中立角色一人；连中立都没有 → 词条消失
+  - 静默转移，不播雨爱音效；新持有者重新从「未揭示」开始
 - 描述：`只剩你一人了，会赢吗`
 
 实现方式：`YuaiModifier` 注册 `SREModifier`（`setHidden(true)`、`1500`、`max 1`、`needed -1`），`refreshApplicableRoles()` 按 `isInnocent() / isVigilanteTeam() / isKillerTeam()` 动态构建 `canOnlyBeAppliedTo`（每局刷新，自动覆盖后注册的角色）；`ServerTickEvents.END_SERVER_TICK` 每 10 tick 统计存活阵营；触发时发 `YuaiRevealS2CPayload`，并逐人下发 `ClientboundSoundPacket`（坐标取听众自身位置，避免距离衰减与维度漏人）。音效 `fengliang:yuai`：`assets/fengliang/sounds/yuai.ogg`（48kHz 立体声，57 秒）+ `assets/fengliang/sounds.json`（`stream=true`）。
@@ -865,3 +871,27 @@ $env:JAVA_HOME = 'G:\Git\JAVA21'
   `G:/Git/列车/哈比列车角色接口v2接入包/新的开始/fengliang.jar`；改前的旧版各留 `.bak_20261213_2140`。
 - 仍待确认：`starrailexpress ~4.3.0` 是上游文档原文，代价是同一份 jar **不能**用在 4.4.0 / 5.0.0 服务器上；
   若以后上游升版，需要按新基线重出 jar 或改成更宽的区间。
+
+### 2026-12-13 棉花搬运工掉落修复 + 养菇人概率/孢子价格调整
+
+- **棉花搬运工·受击掉棉花（`CottonCarrierProvider`）**：不再走虚拟血量判定，`AFTER_DAMAGE` 里只要没被格挡就直接掉 1 个白色染料并叠速度；删掉 `applyCottonHealthDamage`（原版伤害不再扣虚拟血量，避免「打一下掉两朵」）。虚拟血条只留给 Dream 武器：它们直接扣 `DreamHealthComponent`、不触发原版受伤事件，由 tick 差值补等量棉花。
+- **棉花搬运工·死亡掉 10 朵**：`handleCarrierDeath` 拆出 `dropDeathCotton`，`OnPlayerDeath` / `AFTER_DEATH` 之外再加 tick 兜底——搬运工一旦变成旁观者或死亡就直接结算 10 朵，不依赖上游死亡事件是否触发；去重仍是同一 tick 内只结一次（`LAST_DEATH_TICK`，阈值 2 tick）。
+- **棉花搬运工·白染料右键**：去掉「必须是搬运工本人」的限制，任何存活玩家持白色染料右键其他存活玩家都消耗 1 个、给对方 +3 金币（安全期 / 已使用禁用牌的效果拦截保留）。
+- **养菇人·两段判定（`MushroomItems.randomMushroom`）**：第一次判定毒蘑菇 15%，蘑菇 3 格内有未腐尸体（`PlayerBodyEntity` 且 `!isCorrupted()`）时 +10 → 25%；没中再抽旧表，毒蘑菇已抽走，见手青 35 / 未知 30 / 孢子菇 30 按 35:30:30 归一（`random.nextInt(95)`）。加成只作用于第一次判定。右键采摘与杀手打碎成熟蘑菇两条路径都走同一逻辑，任何杀手阵营玩家都享受加成。
+- **养菇人·孢子价格（`MushroomGrowerProvider.sporeEntry`）**：首购 100；用上游 `DynamicShopComponent` 打 25% 折扣（`setPercentDiscount(spore, 25)`）→ 之后 75，按玩家各自计数，每局随组件重置。商店界面显示 75 与 −25% 角标。
+- **纯逻辑与测试**：`MushroomConstants.poisonChancePercent` / `secondTableRoll` 抽成纯函数；新增回归用例 `mushroomPoisonChanceAndOldTable`（15/25、旧表边界 34/35/64/65/94、95 越界、100→75 折扣）。
+- **构建**：`JAVA_HOME=G:/Git/JAVA21 ./gradlew build --no-daemon -Pcore_local_version=2.0.25 -Psre_local_version=4.3.0`
+  → 5 项回归测试全绿（tests=5 / failures=0）；`copyRootJar` 仍因 `.gradle` 锁文件失败（Gradle 9.6 老问题），已手工覆盖。
+- **同步产物**（四份 md5 一致 `25addfaad21c676513014df1ec737b37`，951800 字节）：`build/libs/fengliang.jar`、`fengliang.jar`、`dist/fengliang-1.1.0.jar`、`G:/Git/列车/哈比列车角色接口v2接入包/新的开始/fengliang.jar`；改前旧版各留 `.bak_20261213_2211`。
+- **未实机验证**：受击掉棉花 / 死亡掉 10 朵 / 右键送币 / 25% 概率 / 孢子 75 都需要开服跑一局确认；代码侧已用 tick 兜底覆盖「上游秒杀不走受伤事件」。未执行 git commit / push（等用户确认）。
+
+### 2026-12-13 雨爱词条随死亡转移
+
+- **规则**：`YuaiModifier.onHolderDeath` 挂在 `OnPlayerDeathWithKiller`（上游对每次玩家死亡都会触发，`killer` 可为 null），先判 `WorldModifierComponent.isModifier(victim, YUAI)`，再 `removeModifier(死者)` + `addModifier(接收者)`，与 `CursedComponent` 的转移写法一致，全场仍只有 1 个雨爱。
+- **目标优先级**：① 击杀者存活且阵营为平民 / 警长 / 杀手 → 直接给击杀者（`1A`：击杀者是中立 / 杀手中立时不给他，改走随机；`6A`：队友误杀照转）；② 否则在存活且 `canHoldYuai` 的玩家里随机（`2A`）；③ 一个合法目标都没有 → 给存活的中立一人（`5B`）；④ 连中立都没有 → 词条消失。转移静默（`3A`），不播雨爱音效。
+- **揭示状态**：接收者的 `TRIGGERED` 记录被清掉，重新从「未揭示」开始（`4A`）；死者的记录同时清理。
+- **纯逻辑与测试**：`YuaiModifier.canHoldYuaiFlags(...)` 抽成纯函数（与 `MushroomConstants.isGoodTeamFlags` 同风格），新增用例 `yuaiTransferOnlyForGoodOrKillerFactions` 覆盖三种合法阵营与两种中立排除。
+- **构建**：`JAVA_HOME=G:/Git/JAVA21 ./gradlew build --no-daemon -Pcore_local_version=2.0.25 -Psre_local_version=4.3.0` → 6 项回归测试全绿（tests=6 / failures=0）；`copyRootJar` 仍因 `.gradle` 锁文件失败，已手工覆盖。
+- **同步产物**（四份 md5 一致 `0b0dfe36c1a23048b3c90811e0de43cd`，953088 字节）：`build/libs/fengliang.jar`、`fengliang.jar`、`dist/fengliang-1.1.0.jar`、`G:/Git/列车/哈比列车角色接口v2接入包/新的开始/fengliang.jar`；改前旧版各留 `.bak_20261213_2237`。
+- **未实机验证**：转移链路需要一局内「雨爱持有者被杀 / 摔死」各测一次。
+- **code-review 复查后补的 1 处**：`CottonCarrierProvider.onDamage` 增加 `player.getHealth() <= 0` 守卫——致命一击当场多掉 1 朵会让「只结算 10 朵」多算，命中致死时跳过单朵掉落，交给死亡结算。

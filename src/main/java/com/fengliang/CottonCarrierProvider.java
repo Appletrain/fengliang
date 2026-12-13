@@ -79,15 +79,10 @@ public final class CottonCarrierProvider {
     private static final int SHOP_PRICE = 88;
     /** 交出一朵棉花给对方的金币数（2026-12-09 用户口径：1 → 3）。 */
     private static final int COTTON_GIFT_COINS = 3;
-    /** 每受一次原版伤害掉落的棉花数。 */
+    /** 每受一次伤害掉落的棉花数（2026-12-13 用户口径：不看虚拟血量，受击就掉）。 */
     private static final int COTTON_DROP_PER_HURT = 1;
     /** 死亡时在死亡地点生成的棉花数。 */
     private static final int COTTON_DROP_ON_DEATH = 10;
-    /** 每受一次原版伤害扣除的虚拟血量点数（照 Dream：一次 1 点）。 */
-    private static final int COTTON_HEALTH_DAMAGE = 1;
-    /** 虚拟血量致死原因 id（与上游 Dream 武器一致，用自定义 id 而非原版伤害类型）。 */
-    private static final ResourceLocation COTTON_DEATH_REASON =
-            ResourceLocation.fromNamespaceAndPath(MOD_ID, "cotton_carrier");
 
     /** 当前对局中拥有棉花搬运工身份的在线玩家 UUID（仅 O(1) 遍历）。 */
     private static final Set<UUID> CARRIERS = ConcurrentHashMap.newKeySet();
@@ -226,31 +221,20 @@ public final class CottonCarrierProvider {
             return;
         }
         grantSpeed(player);
-        // 虚拟血量正常扣减时，棉花由 tick 差值统一补发（覆盖刀/枪等不走原版 hurt 的伤害来源）；
-        // 只有该玩家拿不到虚拟血条时，才退回「原版伤害直接掉一朵」的旧行为。
-        if (!applyCottonHealthDamage(player, source)) {
-            Block.popResource(player.level(), player.blockPosition(),
-                    new ItemStack(Items.WHITE_DYE, COTTON_DROP_PER_HURT));
+        // 2026-12-13 用户口径：受击即掉 1 朵，不再看虚拟血量；
+        // 致命一击不在这里补（伤害结算后血量已归零），只结算死亡掉落的 10 朵。
+        if (player.getHealth() <= 0.0F) {
+            return;
         }
-    }
-
-    /** @return {@code true} 表示虚拟血量确实被扣减（棉花留给 tick 差值补发）；{@code false} 表示没有可扣的虚拟血条。 */
-    private static boolean applyCottonHealthDamage(ServerPlayer player, DamageSource source) {
-        DreamHealthComponent health = DreamHealthComponent.KEY.maybeGet(player).orElse(null);
-        if (health == null || health.baseHealth <= 0) {
-            return false;
-        }
-        ServerPlayer attacker = source.getEntity() instanceof ServerPlayer other && other != player
-                ? other
-                : null;
-        int before = health.baseHealth;
-        health.hurt(attacker, COTTON_HEALTH_DAMAGE, COTTON_DEATH_REASON);
-        // 以上游实际扣血结果为准：hurt 因免疫/已死亡等原因没扣时，回退到直接掉落，避免「这一下什么都不给」。
-        return health.baseHealth < before;
+        Block.popResource(player.level(), player.blockPosition(),
+                new ItemStack(Items.WHITE_DYE, COTTON_DROP_PER_HURT));
     }
 
     /**
      * 对比虚拟血量快照：少几点就在脚下补几朵棉花。
+     *
+     * <p>只覆盖「不走原版 {@code hurt}」的虚拟血量伤害（如 Dream 的铁斧 / 钻石剑 / 重锤）；
+     * 原版伤害已在 {@link #onDamage} 里当场掉 1 朵，且不再扣虚拟血量，因此不会重复计数。
      *
      * <p>首次观测只记录基线；血量回升（脱战回复）只更新基线；玩家已死亡时交给
      * {@link #handleCarrierDeath} 的 10 朵棉花，这里不再补发。
@@ -285,6 +269,16 @@ public final class CottonCarrierProvider {
         if (!hasCarrierRole(player)) {
             return;
         }
+        dropDeathCotton(player);
+    }
+
+    /**
+     * 死亡掉落 10 朵棉花。所有死亡路径共用同一处结算，靠 {@link #LAST_DEATH_TICK} 去重。
+     *
+     * <p>2026-12-13：死亡事件（OnPlayerDeath / AFTER_DEATH）在某些上游秒杀路径里不触发或触发时
+     * 角色已被判负，因此额外由 tick 循环侦测「搬运工变成旁观者 / 已死亡」来兜底，不再单靠事件。
+     */
+    private static void dropDeathCotton(ServerPlayer player) {
         long now = player.level().getGameTime();
         Long last = LAST_DEATH_TICK.get(player.getUUID());
         if (last != null && Math.abs(now - last) <= 2L) {
@@ -293,6 +287,11 @@ public final class CottonCarrierProvider {
         LAST_DEATH_TICK.put(player.getUUID(), now);
         Block.popResource(player.level(), player.blockPosition(),
                 new ItemStack(Items.WHITE_DYE, COTTON_DROP_ON_DEATH));
+    }
+
+    /** 上游对局死亡 = 切成旁观者（不掉真实血量），环境死亡则可能真的 {@code isAlive()==false}。 */
+    private static boolean isDeadOrSpectator(ServerPlayer player) {
+        return !player.isAlive() || player.isSpectator();
     }
 
     private static void onServerTick(MinecraftServer server) {
@@ -308,9 +307,20 @@ public final class CottonCarrierProvider {
         }
         for (UUID id : CARRIERS) {
             ServerPlayer player = server.getPlayerList().getPlayer(id);
-            if (player == null || !isActive(player)) {
+            if (player == null) {
                 CARRIERS.remove(id);
                 CROUCH_TICKS.remove(id);
+                LAST_COTTON_HEALTH.remove(id);
+                continue;
+            }
+            if (!isActive(player)) {
+                if (isDeadOrSpectator(player)) {
+                    // 兜底：不管死亡事件有没有触发，只要这名搬运工已经倒下，就结算 10 朵。
+                    dropDeathCotton(player);
+                }
+                CARRIERS.remove(id);
+                CROUCH_TICKS.remove(id);
+                LAST_COTTON_HEALTH.remove(id);
                 continue;
             }
             syncCottonHealth(player);
@@ -342,7 +352,9 @@ public final class CottonCarrierProvider {
                 || actor == target) {
             return InteractionResult.PASS;
         }
-        if (!isActive(actor) || !GameUtils.isPlayerAliveAndSurvival(target)) {
+        // 2026-12-13 用户口径：白染料（棉花）谁拿着都能送，不再限制必须是棉花搬运工本人。
+        if (!GameUtils.isPlayerAliveAndSurvival(actor)
+                || !GameUtils.isPlayerAliveAndSurvival(target)) {
             return InteractionResult.PASS;
         }
         if (actor.hasEffect(ModEffects.SAFE_TIME)

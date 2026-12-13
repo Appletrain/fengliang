@@ -7,6 +7,7 @@ import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.event.OnGameEnd;
 import io.wifi.starrailexpress.event.OnGameInitialized;
 import io.wifi.starrailexpress.event.OnGameStarted;
+import io.wifi.starrailexpress.event.OnPlayerDeathWithKiller;
 import io.wifi.starrailexpress.game.GameUtils;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -19,12 +20,16 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.player.Player;
 import org.agmas.harpymodloader.component.WorldModifierComponent;
 import org.agmas.harpymodloader.events.ModifierAssigned;
 import org.agmas.harpymodloader.modifiers.HMLModifiers;
 import org.agmas.harpymodloader.modifiers.SREModifier;
+import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -90,6 +95,9 @@ public final class YuaiModifier {
             }
         });
 
+        // 2026-12-13 用户口径：雨爱像诅咒一样随死亡转移；没有击杀者时随机给平民 / 杀手阵营一人。
+        OnPlayerDeathWithKiller.EVENT.register(YuaiModifier::onHolderDeath);
+
         ServerTickEvents.END_SERVER_TICK.register(YuaiModifier::onServerTick);
     }
 
@@ -98,6 +106,90 @@ public final class YuaiModifier {
         hadMultipleKillers = false;
         hadMultipleGood = false;
         YUAI.setHidden(true);
+    }
+
+    /** 纯逻辑辅助：雨爱只允许挂在平民 / 警长 / 杀手阵营（中立与杀手中立一律排除）。 */
+    public static boolean canHoldYuaiFlags(boolean innocent, boolean vigilanteTeam, boolean killerTeam,
+            boolean neutrals, boolean neutralForKiller) {
+        if (neutrals || neutralForKiller) {
+            return false;
+        }
+        return innocent || vigilanteTeam || killerTeam;
+    }
+
+    private static boolean canHoldYuai(@Nullable SRERole role) {
+        return role != null && canHoldYuaiFlags(role.isInnocent(), role.isVigilanteTeam(),
+                role.isKillerTeam(), role.isNeutrals(), role.isNeutralForKiller());
+    }
+
+    private static boolean isNeutral(@Nullable SRERole role) {
+        return role != null && (role.isNeutrals() || role.isNeutralForKiller());
+    }
+
+    /**
+     * 持有者死亡：词条整体转移（同「诅咒」的 remove + add），全场仍只有 1 个。
+     *
+     * <p>目标优先级：
+     * <ol>
+     *   <li>击杀者，且其阵营能挂雨爱（平民 / 警长 / 杀手）→ 直接给他；</li>
+     *   <li>否则在存活且能挂雨爱的玩家里随机；</li>
+     *   <li>一个合法目标都没有时，退而给存活的中立角色一人（用户口径 5B）；</li>
+     *   <li>连中立都没有 → 词条消失。</li>
+     * </ol>
+     * 转移静默、不播雨爱音效；新持有者重新从「未揭示」开始。
+     */
+    private static void onHolderDeath(Player victim, @Nullable Player killer, ResourceLocation deathReason) {
+        if (!(victim instanceof ServerPlayer dead) || dead.level().isClientSide()) {
+            return;
+        }
+        SREGameWorldComponent game = SREGameWorldComponent.KEY.getNullable(dead.level());
+        if (game == null || !game.isRunning()) {
+            return;
+        }
+        WorldModifierComponent modifiers = WorldModifierComponent.KEY.getNullable(dead.level());
+        if (modifiers == null || !modifiers.isModifier(dead, YUAI)) {
+            return;
+        }
+        ServerPlayer receiver = pickTransferTarget(dead, killer, game);
+        modifiers.removeModifier(dead.getUUID(), YUAI);
+        TRIGGERED.remove(dead.getUUID());
+        if (receiver != null) {
+            modifiers.addModifier(receiver.getUUID(), YUAI);
+            TRIGGERED.remove(receiver.getUUID());
+        }
+    }
+
+    private static @Nullable ServerPlayer pickTransferTarget(ServerPlayer dead, @Nullable Player killer,
+            SREGameWorldComponent game) {
+        MinecraftServer server = dead.getServer();
+        if (server == null) {
+            return null;
+        }
+        if (killer instanceof ServerPlayer killerPlayer && killerPlayer != dead
+                && GameUtils.isPlayerAliveAndSurvival(killerPlayer)
+                && canHoldYuai(game.getRole(killerPlayer))) {
+            return killerPlayer;
+        }
+        List<ServerPlayer> allowed = new ArrayList<>();
+        List<ServerPlayer> neutrals = new ArrayList<>();
+        for (ServerPlayer candidate : server.getPlayerList().getPlayers()) {
+            if (candidate == dead || !GameUtils.isPlayerAliveAndSurvival(candidate)) {
+                continue;
+            }
+            SRERole role = game.getRole(candidate);
+            if (canHoldYuai(role)) {
+                allowed.add(candidate);
+            } else if (isNeutral(role)) {
+                neutrals.add(candidate);
+            }
+        }
+        if (!allowed.isEmpty()) {
+            return allowed.get(dead.getRandom().nextInt(allowed.size()));
+        }
+        if (!neutrals.isEmpty()) {
+            return neutrals.get(dead.getRandom().nextInt(neutrals.size()));
+        }
+        return null;
     }
 
     /** 纯逻辑辅助：仅当某阵营本局曾存活至少 2 人且当前仅剩 1 人时才允许触发雨爱。 */

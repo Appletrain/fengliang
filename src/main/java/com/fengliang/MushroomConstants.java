@@ -11,7 +11,7 @@ import org.slf4j.LoggerFactory;
 /**
  * 养菇人（杀手中立）的全部数值与 ID 常量。
  *
- * <p>商店 5 项：孢子 100、见手青 25、孢子菇 50、未知蘑菇 50、毒蘑菇 250，不限购无冷却。
+ * <p>商店 5 项：孢子 100（买过一次后 75）、见手青 25、孢子菇 50、未知蘑菇 50、毒蘑菇 250，不限购无冷却。
  */
 public final class MushroomConstants {
 
@@ -29,10 +29,22 @@ public final class MushroomConstants {
             ResourceLocation.fromNamespaceAndPath("fengliang", "poison_mushroom");
 
     public static final int PRICE_SPORE = 100;
+    /** 2026-12-13 用户口径：孢子买过一次后降为 75（用上游 DynamicShop 25% 折扣实现）。 */
+    public static final int SPORE_DISCOUNT_PERCENT = 25;
     public static final int PRICE_BLUE_BOLETE = 25;
     public static final int PRICE_SPORE_BOMB = 50;
     public static final int PRICE_UNKNOWN = 50;
     public static final int PRICE_POISON = 250;
+
+    /** 毒蘑菇首判基础概率：15%（2026-12-13 用户口径，原 5% 归入旧表）。 */
+    public static final int POISON_CHANCE_BASE = 15;
+    /** 3 格内有未腐尸体时首判追加 10 个百分点（→ 25%）；只作用于第一次判定。 */
+    public static final int POISON_CHANCE_CORPSE_BONUS = 10;
+
+    /** 旧表（第二次判定）区间：见手青 35、未知蘑菇 30、孢子菇 30，合计 95（毒蘑菇已抽走）。 */
+    public static final int OLD_TABLE_BLUE_BOLETE_SPAN = 35;
+    public static final int OLD_TABLE_UNKNOWN_SPAN = 30;
+    public static final int OLD_TABLE_TOTAL = OLD_TABLE_BLUE_BOLETE_SPAN + OLD_TABLE_UNKNOWN_SPAN * 2;
 
     /** 每段生长 15 秒；阶段 0 → 1（15s）→ 2 成熟（再 15s），共 30 秒成熟。 */
     public static final int STAGE_TICKS = 20 * 15;
@@ -64,6 +76,41 @@ public final class MushroomConstants {
         PICK,
         BREAK,
         WASTE_PICK
+    }
+
+    /**
+     * 第一次判定（「是不是毒蘑菇」）的概率：基础 15%，附近有未腐尸体 +10 → 25%。
+     *
+     * <p>纯逻辑，便于回归测试；不读世界状态，调用方负责判定尸体。
+     */
+    public static int poisonChancePercent(boolean nearCorpse) {
+        return POISON_CHANCE_BASE + (nearCorpse ? POISON_CHANCE_CORPSE_BONUS : 0);
+    }
+
+    /** 旧表（第二次判定）的产出种类，纯逻辑免得测试依赖物品注册表。 */
+    public enum HarvestKind {
+        BLUE_BOLETE,
+        UNKNOWN_MUSHROOM,
+        SPORE_BOMB
+    }
+
+    /**
+     * 旧表抽取：{@code roll} 取值 0..94，按 35:30:30 切分。
+     *
+     * <p>2026-12-13 用户口径：毒蘑菇已由第一次判定拿走，旧表剔除它后按原比例归一，
+     * 且不随尸体加成变化。
+     */
+    public static HarvestKind secondTableRoll(int roll) {
+        if (roll < 0 || roll >= OLD_TABLE_TOTAL) {
+            throw new IllegalArgumentException("roll must be in [0, " + (OLD_TABLE_TOTAL - 1) + "]: " + roll);
+        }
+        if (roll < OLD_TABLE_BLUE_BOLETE_SPAN) {
+            return HarvestKind.BLUE_BOLETE;
+        }
+        if (roll < OLD_TABLE_BLUE_BOLETE_SPAN + OLD_TABLE_UNKNOWN_SPAN) {
+            return HarvestKind.UNKNOWN_MUSHROOM;
+        }
+        return HarvestKind.SPORE_BOMB;
     }
 
     /**

@@ -26,6 +26,7 @@ import java.util.regex.Pattern;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -167,6 +168,37 @@ class FengLiangRegressionTest {
             // 5.0.0 环境：必须真的抬到 54px，不能悄悄退回 20px。
             assertEquals(54, NunHud.BASE_BOTTOM_MARGIN);
         }
+    }
+
+    @Test
+    void mushroomPoisonChanceAndOldTable() {
+        // 2026-12-13 用户口径：首判 15%，附近有尸体 +10 → 25%；旧表 35:30:30 归一，毒蘑菇不再进旧表。
+        assertEquals(15, MushroomConstants.poisonChancePercent(false));
+        assertEquals(25, MushroomConstants.poisonChancePercent(true));
+        assertEquals(95, MushroomConstants.OLD_TABLE_TOTAL);
+
+        assertEquals(MushroomConstants.HarvestKind.BLUE_BOLETE, MushroomConstants.secondTableRoll(0));
+        assertEquals(MushroomConstants.HarvestKind.BLUE_BOLETE, MushroomConstants.secondTableRoll(34));
+        assertEquals(MushroomConstants.HarvestKind.UNKNOWN_MUSHROOM, MushroomConstants.secondTableRoll(35));
+        assertEquals(MushroomConstants.HarvestKind.UNKNOWN_MUSHROOM, MushroomConstants.secondTableRoll(64));
+        assertEquals(MushroomConstants.HarvestKind.SPORE_BOMB, MushroomConstants.secondTableRoll(65));
+        assertEquals(MushroomConstants.HarvestKind.SPORE_BOMB, MushroomConstants.secondTableRoll(94));
+        assertThrows(IllegalArgumentException.class, () -> MushroomConstants.secondTableRoll(95));
+
+        // 孢子首购 100，25% 折扣后 75。
+        assertEquals(75, MushroomConstants.PRICE_SPORE
+                * (100 - MushroomConstants.SPORE_DISCOUNT_PERCENT) / 100);
+    }
+
+    @Test
+    void yuaiTransferOnlyForGoodOrKillerFactions() {
+        // 2026-12-13 用户口径：雨爱只在平民 / 警长 / 杀手之间转移，中立与杀手中立都不算合法目标。
+        assertTrue(YuaiModifier.canHoldYuaiFlags(true, false, false, false, false));
+        assertTrue(YuaiModifier.canHoldYuaiFlags(false, true, false, false, false));
+        assertTrue(YuaiModifier.canHoldYuaiFlags(false, false, true, false, false));
+        assertFalse(YuaiModifier.canHoldYuaiFlags(false, false, false, true, false));
+        assertFalse(YuaiModifier.canHoldYuaiFlags(false, false, false, false, true));
+        assertFalse(YuaiModifier.canHoldYuaiFlags(true, false, true, true, false));
     }
 
     private static JsonObject readJsonResource(String path) throws IOException {
