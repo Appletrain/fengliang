@@ -203,18 +203,18 @@ class FengLiangRegressionTest {
 
     @Test
     void unknownMushroomEffectPools() {
-        // 2026-12-14 用户口径 6B：13 个滤镜里排除「玩家隔离 / 时空恍惚 / 时停滤镜」，剩 10 个。
-        assertEquals(10, MushroomLacing.UNKNOWN_FILTER_IDS.length);
+        // 2026-12-14 用户口径：滤镜池回到全 13 个（含玩家隔离 / 时空恍惚 / 时停滤镜），语音池 16 个 + 盘丝。
+        assertEquals(13, MushroomLacing.UNKNOWN_FILTER_IDS.length);
         assertEquals(16, MushroomLacing.UNKNOWN_VOICE_IDS.length);
 
         Set<String> filters = new LinkedHashSet<>();
         for (var id : MushroomLacing.UNKNOWN_FILTER_IDS) {
             filters.add(id.getPath());
         }
-        assertEquals(10, filters.size(), "滤镜池不能有重复项");
-        assertFalse(filters.contains("player_isolation"), "玩家隔离应被排除");
-        assertFalse(filters.contains("time_rewind_daze"), "时空恍惚应被排除");
-        assertFalse(filters.contains("time_stop_filter"), "时停滤镜应被排除");
+        assertEquals(13, filters.size(), "滤镜池不能有重复项");
+        assertTrue(filters.contains("player_isolation"), "玩家隔离应包含");
+        assertTrue(filters.contains("time_rewind_daze"), "时空恍惚应包含");
+        assertTrue(filters.contains("time_stop_filter"), "时停滤镜应包含");
 
         Set<String> voices = new LinkedHashSet<>();
         for (var id : MushroomLacing.UNKNOWN_VOICE_IDS) {

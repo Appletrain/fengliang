@@ -41,20 +41,23 @@ public final class MushroomLacing {
     private static final String NBT_EXPIRE = "fengliang_mushroom_expire";
 
     /**
-     * 未知蘑菇的滤镜池（2026-12-14 用户口径 6B）：13 个滤镜里排除
-     * 「玩家隔离 / 时空恍惚 / 时停滤镜」，剩 10 个。
+     * 未知蘑菇的滤镜池：全 13 个滤镜（2026-12-14 用户口径，重新包含
+     * 「玩家隔离 / 时空恍惚 / 时停滤镜」）。
      */
     static final ResourceLocation[] UNKNOWN_FILTER_IDS = {
             noellesroles("fairyland_filter"),
             noellesroles("afterlife_filter"),
             noellesroles("dreamcore_filter"),
             noellesroles("backrooms_filter"),
+            noellesroles("player_isolation"),
             noellesroles("eerie_domain"),
             noellesroles("vision_fog"),
             noellesroles("two_dimensional_camera"),
             noellesroles("two_dimensional_camera_distance"),
             noellesroles("hakoniwa_vision"),
-            noellesroles("pointer")
+            noellesroles("pointer"),
+            noellesroles("time_rewind_daze"),
+            noellesroles("time_stop_filter")
     };
 
     /** 未知蘑菇的语音池：16 个语音效果；「盘丝」是原版 {@code weaving}，单独作为第 17 个候选。 */
@@ -190,7 +193,7 @@ public final class MushroomLacing {
 
     /**
      * 未知蘑菇（2026-12-14 用户口径）：随机 1 个滤镜 + 随机 1 个语音（含原版盘丝），各 10 秒；
-     * 心情类型为 REAL 的角色扣 10 点 san；动作栏提示「你好像中毒了……」。
+     * 心情类型为 REAL 的角色扣 10 点 san；动作栏提示「你好像中幻觉了，但是不致命……」。
      */
     private static void applyUnknown(ServerPlayer player) {
         Holder<MobEffect> filter = pickRandom(player, filters());

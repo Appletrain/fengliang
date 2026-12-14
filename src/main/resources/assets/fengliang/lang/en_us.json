@@ -176,7 +176,7 @@
   "message.fengliang.mushroom.spore_limit": "You can only have 3 mushrooms planted at once",
   "message.fengliang.mushroom.bomb_limit": "You can only have 3 spore mines planted at once",
   "message.fengliang.mushroom.cannot_store": "Mushrooms can't go on the tray — right-click the tray to lace it",
-  "message.fengliang.mushroom.unknown_poisoned": "You feel like you've been poisoned...",
+  "message.fengliang.mushroom.unknown_poisoned": "You seem to be hallucinating... but it's not fatal...",
   "hud.fengliang.mushroom.spore": "Spores %s/%s",
   "hud.fengliang.mushroom.bomb": "Spore Mines %s/%s",
   "announcement.star.role.mushroom_grower": "Mushroom Grower",
