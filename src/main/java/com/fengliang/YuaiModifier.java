@@ -67,6 +67,8 @@ public final class YuaiModifier {
 
     /** 本局已经触发过；整局只一次，不重播。 */
     private static final Set<UUID> TRIGGERED = ConcurrentHashMap.newKeySet();
+    /** 本局雨爱音效是否已经播过（全场一次；词条转移后的新持有者只解锁，不再播音）。 */
+    private static volatile boolean SOUND_PLAYED;
 
     /** 记录本局各阵营是否曾至少有 2 名存活成员（用于避免 1 杀手局开局 0.5 秒秒触发）。 */
     private static volatile boolean hadMultipleKillers;
@@ -103,6 +105,7 @@ public final class YuaiModifier {
 
     private static void resetRoundState() {
         TRIGGERED.clear();
+        SOUND_PLAYED = false;
         hadMultipleKillers = false;
         hadMultipleGood = false;
         YUAI.setHidden(true);
@@ -294,6 +297,11 @@ public final class YuaiModifier {
         TRIGGERED.add(holder.getUUID());
         ServerPlayNetworking.send(holder, new YuaiRevealS2CPayload());
 
+        // 2026-12-13 用户口径：雨爱音效整局只播一次；转移后的新持有者只解锁词条，不再重播。
+        if (SOUND_PLAYED) {
+            return;
+        }
+        SOUND_PLAYED = true;
         Holder<SoundEvent> sound = Holder.direct(FengLiangSounds.YUAI);
         for (ServerPlayer listener : server.getPlayerList().getPlayers()) {
             listener.connection.send(new ClientboundSoundPacket(

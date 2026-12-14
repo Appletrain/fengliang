@@ -176,6 +176,7 @@
   "message.fengliang.mushroom.spore_limit": "同时最多只能种 3 株蘑菇",
   "message.fengliang.mushroom.bomb_limit": "同时最多只能埋 3 朵孢子菇",
   "message.fengliang.mushroom.cannot_store": "蘑菇不能放进托盘，请直接对着托盘右键下药",
+  "message.fengliang.mushroom.unknown_poisoned": "你好像中毒了……",
   "hud.fengliang.mushroom.spore": "蘑菇孢子 %s/%s",
   "hud.fengliang.mushroom.bomb": "孢子菇 %s/%s",
   "announcement.star.role.mushroom_grower": "养菇人",

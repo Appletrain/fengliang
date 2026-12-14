@@ -58,6 +58,8 @@ public final class MushroomConstants {
     public static final int CORPSE_CHECK_INTERVAL = 20;
 
     public static final float BLUE_BOLETE_SAN_DRAIN = 0.25F;
+    /** 未知蘑菇扣的 san 点数（2026-12-14 用户口径：10 点，与见手青同一单位）。 */
+    public static final float UNKNOWN_SAN_DRAIN = 0.10F;
     public static final int HALLUCINATION_TICKS = 20 * 8;
     public static final int SPORE_BOMB_HALLUCINATION_TICKS = 20 * 5;
     public static final int SLOW_TICKS = 20 * 10;
