@@ -910,3 +910,4 @@ $env:JAVA_HOME = 'G:\Git\JAVA21'
 - **盘丝说明**：按 4A 用原版 `minecraft:weaving`，与亡命徒文案里的「盘丝」同一效果；注意原版 weaving 的实际表现是「死亡时留下蜘蛛网」，本身**不含减速**——若你要的是减速羁绊，需要改成缓慢 I。
 - **构建**：`JAVA_HOME=G:/Git/JAVA21 ./gradlew build --no-daemon -Pcore_local_version=2.0.25 -Psre_local_version=4.3.0` → 7 项回归测试全绿（新增 `unknownMushroomEffectPools`，校验 10/16 数量、排除项、无重复）；`copyRootJar` 仍因 `.gradle` 锁文件失败，已手工覆盖四份（md5 `2991e01deba21902a7c8f57d29826e95`，955129 字节）。
 - **本轮同时带上**：雨爱音效全局只播一次（`SOUND_PLAYED`）。
+- **产物说明（2026-12-14 22:00）**：远端 main 已把 `fabric.mod.json` 依赖下界改为 `starrailexpress >=5.0.0`（提交 `0afa625` / `8adef6b`），本地 `libs/` 只有 4.3.0/2.0.25，且 `habitrain_core:2.1.2` 无法从公共 Maven 解析，**因此这份源码在本地编不出来**；仓库内 `fengliang.jar` 仍是上游 `0afa625` 的 5.0.0 产物，本轮功能（未知蘑菇 / 雨爱音效）已在源码里，需在 5.0.0 + 2.1.2 环境重编一次才会进入 jar。

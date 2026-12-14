@@ -15,6 +15,7 @@ import com.fengliang.network.RollerSkaterDashResultS2CPayload;
 import com.fengliang.network.ToggleDeathChannelPayload;
 import com.fengliang.network.YuaiRevealS2CPayload;
 import io.wifi.starrailexpress.client.SREClient;
+import io.wifi.starrailexpress.client.util.ClientKeyEdgeGuard;
 import io.wifi.starrailexpress.content.entity.PlayerBodyEntity;
 import io.wifi.starrailexpress.event.client.OnGameStartedClient;
 import io.wifi.starrailexpress.event.client.OnRenderRoleName;
@@ -44,6 +45,7 @@ public final class FengLiangClient implements ClientModInitializer {
 
     private static boolean abilityHeld;
     private static int bodyHighlightTick;
+    private static final ClientKeyEdgeGuard.KeyLatch DEATH_CHANNEL_KEY_LATCH = new ClientKeyEdgeGuard.KeyLatch();
 
     @Override
     public void onInitializeClient() {
@@ -80,6 +82,7 @@ public final class FengLiangClient implements ClientModInitializer {
             YuaiClientReveal.reset();
             abilityHeld = false;
             bodyHighlightTick = 0;
+            DEATH_CHANNEL_KEY_LATCH.reset();
         }));
 
         ClientPlayNetworking.registerGlobalReceiver(
@@ -121,10 +124,10 @@ public final class FengLiangClient implements ClientModInitializer {
                         : TrueFalseResult.PASS);
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            while (TOGGLE_DEATH_CHANNEL.consumeClick()) {
-                if (client.player != null) {
-                    ClientPlayNetworking.send(new ToggleDeathChannelPayload());
-                }
+            if (client.player == null) {
+                DEATH_CHANNEL_KEY_LATCH.reset();
+            } else if (DEATH_CHANNEL_KEY_LATCH.consumeRisingEdge(client, TOGGLE_DEATH_CHANNEL)) {
+                ClientPlayNetworking.send(new ToggleDeathChannelPayload());
             }
 
             CowardClientEffects.tick(client);

@@ -8,7 +8,6 @@
     "RoleMethodDispatcherMixin",
     "SREPlayerMoodComponentMixin",
     "SREPlayerTaskComponentMixin",
-    "CleanerShopCooldownMixin",
     "SilentHunterKnifeCooldownMixin",
     "SilentHunterThrowGuardMixin",
     "AmnesiaTaskRotationMixin",

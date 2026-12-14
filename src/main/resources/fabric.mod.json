@@ -46,6 +46,6 @@
     "java": ">=21",
     "fabric-api": "*",
     "habitrain_core": ">=2.0.26",
-    "starrailexpress": "~4.3.0"
+    "starrailexpress": ">=5.0.0"
   }
 }
