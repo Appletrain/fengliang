@@ -211,7 +211,12 @@ public final class CleanerProvider {
 
     public static List<ShopEntry> shopEntries() {
         List<ShopEntry> entries = new ArrayList<>();
-        entries.add(new ShopEntry(newBroom(), BROOM_PRICE, ShopEntry.Type.TOOL));
+        entries.add(new ShopEntry(newBroom(), BROOM_PRICE, ShopEntry.Type.TOOL) {
+            @Override
+            public int getPurchaseCooldownTicks() {
+                return 0;
+            }
+        });
         entries.add(new BodyBagShopEntry());
         return entries;
     }
@@ -220,6 +225,11 @@ public final class CleanerProvider {
 
         BodyBagShopEntry() {
             super(new ItemStack(TMMItems.BODY_BAG), BODY_BAG_PRICE, ShopEntry.Type.TOOL);
+        }
+
+        @Override
+        public int getPurchaseCooldownTicks() {
+            return BODY_BAG_BUY_COOLDOWN_TICKS;
         }
 
         @Override
