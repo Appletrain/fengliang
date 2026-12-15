@@ -41,7 +41,6 @@ public class GrowingMushroomEntity extends Entity {
             SynchedEntityData.defineId(GrowingMushroomEntity.class, EntityDataSerializers.OPTIONAL_UUID);
 
     private int stageTicks;
-    private boolean stageHadCorpse;
     private boolean corpseBoost;
     private int corpseCheckTick = MushroomConstants.CORPSE_CHECK_INTERVAL - 1;
 
@@ -118,9 +117,9 @@ public class GrowingMushroomEntity extends Entity {
         }
         this.stageTicks = 0;
         setStage(getStage() + 1);
-        if (this.stageHadCorpse) {
+        if (isRipe()) {
+            // 成熟时才吸走一具尸体变成骷髅；生长全程只要有未腐尸体就保持双倍速（一具即可 90s→45s）。
             corruptNearbyCorpse();
-            this.stageHadCorpse = false;
         }
         refreshCorpseBoost();
         if (isRipe() && this.level() instanceof ServerLevel serverLevel) {
@@ -131,9 +130,6 @@ public class GrowingMushroomEntity extends Entity {
 
     private void refreshCorpseBoost() {
         this.corpseBoost = nearbyFreshCorpse() != null;
-        if (this.corpseBoost) {
-            this.stageHadCorpse = true;
-        }
     }
 
     private PlayerBodyEntity nearbyFreshCorpse() {
@@ -187,7 +183,6 @@ public class GrowingMushroomEntity extends Entity {
         }
         setStage(0);
         this.stageTicks = 0;
-        this.stageHadCorpse = false;
         this.corpseCheckTick = MushroomConstants.CORPSE_CHECK_INTERVAL - 1;
         if (this.level() instanceof ServerLevel serverLevel) {
             serverLevel.sendParticles(ParticleTypes.HAPPY_VILLAGER,
@@ -302,7 +297,6 @@ public class GrowingMushroomEntity extends Entity {
         tag.putInt("Stage", getStage());
         tag.putInt("StageTicks", this.stageTicks);
         tag.putInt("Picks", getPicks());
-        tag.putBoolean("StageHadCorpse", this.stageHadCorpse);
         UUID planter = getPlantedBy();
         if (planter != null) {
             tag.putUUID("PlantedBy", planter);
@@ -314,7 +308,6 @@ public class GrowingMushroomEntity extends Entity {
         setStage(tag.getInt("Stage"));
         this.stageTicks = tag.getInt("StageTicks");
         setPicks(tag.contains("Picks") ? tag.getInt("Picks") : MushroomConstants.MAX_PICKS);
-        this.stageHadCorpse = tag.getBoolean("StageHadCorpse");
         setPlantedByUuid(tag.hasUUID("PlantedBy") ? tag.getUUID("PlantedBy") : null);
         this.corpseBoost = false;
         this.corpseCheckTick = MushroomConstants.CORPSE_CHECK_INTERVAL - 1;

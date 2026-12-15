@@ -46,9 +46,9 @@ public final class MushroomConstants {
     public static final int OLD_TABLE_UNKNOWN_SPAN = 30;
     public static final int OLD_TABLE_TOTAL = OLD_TABLE_BLUE_BOLETE_SPAN + OLD_TABLE_UNKNOWN_SPAN * 2;
 
-    /** 每段生长 15 秒；阶段 0 → 1（15s）→ 2 成熟（再 15s），共 30 秒成熟。 */
-    public static final int STAGE_TICKS = 20 * 15;
-    public static final int MAX_STAGE = 2;
+    /** 每段生长 30 秒；阶段 0（不可见）→ 1（小号红蘑菇）→ 2（红蘑菇）→ 3 成熟（绯红菌），共 90 秒成熟。 */
+    public static final int STAGE_TICKS = 20 * 30;
+    public static final int MAX_STAGE = 3;
     public static final int MAX_PICKS = 3;
     public static final int MAX_SPORE_PLANTS = 3;
     public static final int MAX_BOMB_PLANTS = 3;
