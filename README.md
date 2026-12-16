@@ -938,4 +938,4 @@ $env:JAVA_HOME = 'G:\Git\JAVA21'
 - 收款人判定抽成 `receivesCleanerFundingFlags(killerTeam, magician)`：`killerTeam || magician`——迷失杀手本来 `isKillerTeam()=true` 直接覆盖；魔术师（`isInnocent=true, canUseKiller=false`）按用户口径额外 +15 并同样提示；其余规则、金额与触发条件不变。
 - 语言键：中 `message.fengliang.cleaner.funded` =「你收到了来自清洁工的资助」，英 `You received funding from the Cleaner`。
 - 测试：新增 `cleanerFundingCoversKillerTeamAndMagician`（四种标志组合 + 中英语言键）；8 项回归测试全绿。
-- 构建：`JAVA_HOME=G:/Git/JAVA21 ./gradlew build --no-daemon -Pcore_local_version=2.0.25 -Psre_local_version=4.3.0`（临时退还 5.0.0 相关文件，编完已还原）→ 产物 md5 `8a1086bf12b3d1561887203541c1a7e2`（955418 字节），四份一致，旧版各留 `.bak_20261216_2352`。
+- 构建：`JAVA_HOME=G:/Git/JAVA21 ./gradlew build --no-daemon -Pcore_local_version=2.0.25 -Psre_local_version=4.3.0`（临时退还 5.0.0 相关文件，编完已还原）→ 合并远端 `2f39bc5`（Better Dream 音频 / HUD / 角色标签适配）后重出：产物 md5 `15d3fd629167ffd8d35ead55459efe55`（954190 字节），四份一致，旧版各留 `.bak_20261216_2352` / `.bak_20261216_2354`。
