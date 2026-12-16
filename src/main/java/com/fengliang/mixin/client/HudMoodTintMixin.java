@@ -6,21 +6,20 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.api.SRERole.MoodType;
-import io.wifi.starrailexpress.client.SREClient;
 import io.wifi.starrailexpress.client.gui.HudMoodRenderer;
 import io.wifi.starrailexpress.game.GameConstants;
 import io.wifi.utils.client.betterrender.FakeGuiGraphics;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.gui.Font;
 import net.minecraft.resources.ResourceLocation;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * 本模组角色的左上角心情样式渲染适配。
  *
- * <p>全部使用 MixinExtras {@link WrapOperation} 在渲染读取点动态覆盖返回值，
+ * <p>使用 MixinExtras {@link WrapOperation} 在渲染读取点动态覆盖返回值，
  * <b>绝不在渲染线程修改全局共享 {@link SRERole} 单例</b>（避免与集成服线程数据竞争），
  * 同时消除 {@code @Redirect} 冲突风险。
  */
@@ -61,39 +60,19 @@ public abstract class HudMoodTintMixin {
         return original.call(role);
     }
 
-    @WrapOperation(
-            method = "renderCivilian",
-            at = @At(
-                    value = "INVOKE",
-                    target = "Lio/wifi/utils/client/betterrender/FakeGuiGraphics;blitSprite"
-                            + "(Lnet/minecraft/resources/ResourceLocation;IIII)V"))
-    private static void fengliang$civilianMoodIcon(FakeGuiGraphics graphics, ResourceLocation sprite,
-            int x, int y, int width, int height, Operation<Void> original) {
-        ResourceLocation actual = sprite;
-        SRERole role = fengliang$localRole();
-        if (role != null && RollerSkaterProvider.ID.equals(role.identifier())) {
-            float mood = HudMoodRenderer.moodRender;
-            if (mood < GameConstants.DEPRESSIVE_MOOD_THRESHOLD) {
-                actual = HudMoodRenderer.MOOD_DEPRESSIVE;
-            } else if (mood < GameConstants.MID_MOOD_THRESHOLD) {
-                actual = HudMoodRenderer.MOOD_MID;
-            } else {
-                actual = HudMoodRenderer.MOOD_HAPPY;
-            }
+    @Inject(method = "renderCivilian(Lnet/minecraft/client/gui/Font;Lio/wifi/utils/client/betterrender/FakeGuiGraphics;"
+            + "FILio/wifi/starrailexpress/api/SRERole;)V", at = @At("TAIL"))
+    private static void fengliang$civilianMoodIcon(Font font, FakeGuiGraphics graphics, float prevMood,
+            int color, SRERole role, CallbackInfo ci) {
+        if (role == null || !RollerSkaterProvider.ID.equals(role.identifier())) {
+            return;
         }
-        original.call(graphics, actual, x, y, width, height);
-    }
-
-    @Unique
-    private static SRERole fengliang$localRole() {
-        LocalPlayer player = Minecraft.getInstance().player;
-        if (player == null || SREClient.gameComponent == null) {
-            return null;
-        }
-        SRERole role = SREClient.gameComponent.getRole(player);
-        if (role == null || !RoleRuntimeFix.isFengLiangRole(role.identifier())) {
-            return null;
-        }
-        return role;
+        float mood = HudMoodRenderer.moodRender;
+        ResourceLocation sprite = mood < GameConstants.DEPRESSIVE_MOOD_THRESHOLD ? HudMoodRenderer.MOOD_DEPRESSIVE
+                : mood < GameConstants.MID_MOOD_THRESHOLD ? HudMoodRenderer.MOOD_MID : HudMoodRenderer.MOOD_HAPPY;
+        int left = HudMoodRenderer.BASE_LEFT_X + 4;
+        int top = HudMoodRenderer.BASE_TOP_Y + 4;
+        graphics.fill(left, top, left + 14, top + 14, 0xFF060A14);
+        graphics.blitSprite(sprite, left, top, 14, 14);
     }
 }
