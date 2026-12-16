@@ -133,6 +133,7 @@
   "message.fengliang.cleaner.interrupted.hurt": "Cleaning interrupted: you took damage",
   "message.fengliang.cleaner.interrupted.body_gone": "Cleaning interrupted: the body is gone or too far",
   "message.fengliang.cleaner.done": "Cleaned: %s killer-team players each received %s coins",
+  "message.fengliang.cleaner.funded": "You received funding from the Cleaner",
   "message.fengliang.cleaner.bag_cooldown": "Body bag cooling down… %s s left",
   "message.fengliang.cleaner.bag_buy_cooldown": "Body bag purchase cooling down, %s s left",
   "role.fengliang.roller_skater": "Roller Skater",

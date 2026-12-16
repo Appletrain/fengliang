@@ -191,6 +191,20 @@ class FengLiangRegressionTest {
     }
 
     @Test
+    void cleanerFundingCoversKillerTeamAndMagician() throws IOException {
+        // 2026-12-15 用户口径：杀手阵营（含迷失杀手）与魔术师都拿 15 金币并收到同款动作栏提示。
+        assertTrue(CleanerProvider.receivesCleanerFundingFlags(true, false));
+        assertTrue(CleanerProvider.receivesCleanerFundingFlags(false, true));
+        assertTrue(CleanerProvider.receivesCleanerFundingFlags(true, true));
+        assertFalse(CleanerProvider.receivesCleanerFundingFlags(false, false));
+        assertEquals("你收到了来自清洁工的资助",
+                readJsonResource("/assets/fengliang/lang/zh_cn.json")
+                        .get("message.fengliang.cleaner.funded").getAsString());
+        assertTrue(readJsonResource("/assets/fengliang/lang/en_us.json")
+                .has("message.fengliang.cleaner.funded"));
+    }
+
+    @Test
     void yuaiTransferOnlyForGoodOrKillerFactions() {
         // 2026-12-13 用户口径：雨爱只在平民 / 警长 / 杀手之间转移，中立与杀手中立都不算合法目标。
         assertTrue(YuaiModifier.canHoldYuaiFlags(true, false, false, false, false));

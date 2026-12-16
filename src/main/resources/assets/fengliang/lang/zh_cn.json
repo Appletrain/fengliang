@@ -133,6 +133,7 @@
   "message.fengliang.cleaner.interrupted.hurt": "清理被打断：受到了伤害",
   "message.fengliang.cleaner.interrupted.body_gone": "清理被打断：尸体已消失或离得太远",
   "message.fengliang.cleaner.done": "清理完成：已向 %s 名杀手阵营玩家各发放 %s 金币",
+  "message.fengliang.cleaner.funded": "你收到了来自清洁工的资助",
   "message.fengliang.cleaner.bag_cooldown": "裹尸袋冷却中… 还需 %s 秒",
   "message.fengliang.cleaner.bag_buy_cooldown": "裹尸袋购买冷却中，还需 %s 秒",
   "role.fengliang.roller_skater": "旱冰运动员",

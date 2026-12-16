@@ -244,7 +244,7 @@ noellesroles:corpse_cleaner
 直觉透视：按直觉键开启，仅透视尸体（1 分钟内白色，之后淡灰），不会透视任何活人。
 初始自带 1 把扫帚（5 次耐久）。
 手持扫帚长按右键对准尸体并保持 3 秒即可清理，松开右键、移动、受伤、切换物品或尸体消失都会打断，打断不消耗耐久。
-清理完成后尸体消失、扫帚耐久 -1，全场每位存活的杀手阵营玩家获得 15 金币，扫帚随即进入 15 秒冷却。
+清理完成后尸体消失、扫帚耐久 -1，全场每位存活的杀手阵营玩家（含迷失杀手）与魔术师获得 15 金币，并在动作栏提示「你收到了来自清洁工的资助」（与 King「你听到了帝王引擎」同款），扫帚随即进入 15 秒冷却。
 扫帚耐久耗尽会直接损坏消失。
 商店可购买扫帚（200 金币）与裹尸袋（50 金币）；裹尸袋走原版瞬间清理，不发放金币，购买冷却 30 秒、使用冷却 60 秒。
 
@@ -931,3 +931,11 @@ $env:JAVA_HOME = 'G:\Git\JAVA21'
 - `MushroomRenderer`：阶段 0 不渲染；阶段 1 用 0.6 倍缩放渲染红蘑菇（底部贴地、居中）；阶段 2 常规红蘑菇；阶段 3 绯红菌。
 - 尸体加速 `GrowingMushroomEntity`：附近 3 格内有未腐尸体就全程 ×2 生长（不再每阶段提前消耗），**成熟时**吸走 1 具并 `setCorrupted(true)` 变骷髅 → 一具尸体即可 **45 秒**成熟；枯萎/骷髅不加速。
 - 构建：`JAVA_HOME=G:/Git/JAVA21 ./gradlew build --no-daemon -Pcore_local_version=2.0.25 -Psre_local_version=4.3.0`（临时退还 5.0.0 相关文件，编完已还原）→ 7 项测试全绿；产物 md5 `438f7477d3d5713f371d1d2751c91ef9`（955136 字节），四份一致，旧版各留 `.bak_20261215_1245`。
+
+### 2026-12-15 清洁工资助：收款人动作栏提示 + 魔术师纳入资助
+
+- `CleanerProvider.rewardKillerTeam`：每位实际到账的收款人 `shop.addToBalance(15)` 后立即 `target.displayClientMessage(Component.translatable("message.fengliang.cleaner.funded"), true)`（动作栏，与 King 提示同款）。
+- 收款人判定抽成 `receivesCleanerFundingFlags(killerTeam, magician)`：`killerTeam || magician`——迷失杀手本来 `isKillerTeam()=true` 直接覆盖；魔术师（`isInnocent=true, canUseKiller=false`）按用户口径额外 +15 并同样提示；其余规则、金额与触发条件不变。
+- 语言键：中 `message.fengliang.cleaner.funded` =「你收到了来自清洁工的资助」，英 `You received funding from the Cleaner`。
+- 测试：新增 `cleanerFundingCoversKillerTeamAndMagician`（四种标志组合 + 中英语言键）；8 项回归测试全绿。
+- 构建：`JAVA_HOME=G:/Git/JAVA21 ./gradlew build --no-daemon -Pcore_local_version=2.0.25 -Psre_local_version=4.3.0`（临时退还 5.0.0 相关文件，编完已还原）→ 产物 md5 `8a1086bf12b3d1561887203541c1a7e2`（955418 字节），四份一致，旧版各留 `.bak_20261216_2352`。

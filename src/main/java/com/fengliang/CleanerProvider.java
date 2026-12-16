@@ -60,6 +60,9 @@ public final class CleanerProvider {
     public static final RoleKey KEY = RoleKey.of(MOD_ID, "corpse_cleaner");
     public static final ResourceLocation ID =
             ResourceLocation.fromNamespaceAndPath(MOD_ID, "corpse_cleaner");
+    /** 魔术师（混入杀手名单的平民）：不满足 isKillerTeam，但按用户口径同样享受清洁工资助。 */
+    private static final ResourceLocation MAGICIAN_ROLE_ID =
+            ResourceLocation.fromNamespaceAndPath("noellesroles", "magician");
 
     /** 扫帚可用次数，同时也是物品的最大耐久。 */
     public static final int BROOM_MAX_USES = 5;
@@ -524,16 +527,35 @@ public final class CleanerProvider {
                 continue;
             }
             SREGameWorldComponent game = SREGameWorldComponent.KEY.get(target.level());
-            if (game == null || !game.isKillerTeam(target)) {
+            if (game == null) {
+                continue;
+            }
+            if (!receivesCleanerFunding(game.getRole(target))) {
                 continue;
             }
             SREPlayerShopComponent shop = SREPlayerShopComponent.KEY.getNullable(target);
             if (shop != null) {
                 shop.addToBalance(REWARD_COINS);
                 count++;
+                // 与 King「你听到了帝王引擎」同款：动作栏一行提示。
+                target.displayClientMessage(Component.translatable(
+                        "message.fengliang.cleaner.funded"), true);
             }
         }
         return count;
+    }
+
+    /** 清洁工资助对象：杀手阵营（含迷失杀手）与魔术师。纯逻辑，便于回归测试。 */
+    public static boolean receivesCleanerFundingFlags(boolean killerTeam, boolean magician) {
+        return killerTeam || magician;
+    }
+
+    private static boolean receivesCleanerFunding(SRERole role) {
+        if (role == null) {
+            return false;
+        }
+        return receivesCleanerFundingFlags(role.isKillerTeam(),
+                MAGICIAN_ROLE_ID.equals(role.identifier()));
     }
 
     private static boolean isActive(ServerPlayer player) {
