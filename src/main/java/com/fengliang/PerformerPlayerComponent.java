@@ -1,7 +1,7 @@
 package com.fengliang;
 
 import io.wifi.starrailexpress.cca.SREAbilityPlayerComponent;
-import io.wifi.starrailexpress.game.GameUtils;
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import io.wifi.starrailexpress.index.TMMItems;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
@@ -283,7 +283,7 @@ public class PerformerPlayerComponent implements AutoSyncedComponent {
             return;
         }
         if (serverPlayer.hasDisconnected() || serverPlayer.isRemoved()
-                || !GameUtils.isPlayerAliveAndSurvival(serverPlayer)) {
+                || !PlayerParticipation.isActive(serverPlayer)) {
             if (isRecording()) {
                 clearTransient();
                 this.stage = PerformerStage.IDLE;

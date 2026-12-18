@@ -1,14 +1,14 @@
 package com.fengliang;
 
-import io.wifi.starrailexpress.game.GameConstants;
+import io.wifi.starrailexpress.contract.match.RoundTime;
 
 /** 胆小鬼全部可调常量。 */
 public final class CowardConstants {
 
-    public static final int SENSE_START_DELAY_TICKS = GameConstants.getInTicks(0, 30);
-    public static final int SENSE_LEAVE_GRACE_TICKS = GameConstants.getInTicks(0, 4);
+    public static final int SENSE_START_DELAY_TICKS = RoundTime.ticks(0, 30);
+    public static final int SENSE_LEAVE_GRACE_TICKS = RoundTime.ticks(0, 4);
     /** 镇静试剂持续时间：20 秒。 */
-    public static final int SEDATIVE_DURATION_TICKS = GameConstants.getInTicks(0, 20);
+    public static final int SEDATIVE_DURATION_TICKS = RoundTime.ticks(0, 20);
 
     public static final float SENSE_RADIUS = 15.0F;
     /** 威胁快照采样间隔（tick）：5Hz（每 4 tick）一次。 */
@@ -37,7 +37,7 @@ public final class CowardConstants {
     /** 胆小鬼商店内镇静试剂的金币售价：150 金币。 */
     public static final int SEDATIVE_PRICE = 150;
     /** 每次购买镇静试剂后的个人冷却：240 秒（4800 tick）。 */
-    public static final int SEDATIVE_PURCHASE_COOLDOWN_TICKS = GameConstants.getInTicks(4, 0);
+    public static final int SEDATIVE_PURCHASE_COOLDOWN_TICKS = RoundTime.ticks(4, 0);
 
     public static final float REVOLVER_BASE_SHAKE = 0.20F;
     public static final float REVOLVER_MIN_SHAKE = 0.08F;

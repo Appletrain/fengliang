@@ -5,7 +5,7 @@ import io.wifi.starrailexpress.api.TMMRoles;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.content.item.KnifeItem;
 import io.wifi.starrailexpress.game.GameConstants;
-import io.wifi.starrailexpress.game.GameUtils;
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import io.wifi.starrailexpress.game.KillerKnifeDurability;
 import io.wifi.starrailexpress.game.roles.SpecialGameModeRoles;
 import io.wifi.starrailexpress.index.TMMItems;
@@ -76,7 +76,7 @@ final class PerformerCombat {
     static void stab(ServerPlayer player, PerformerPuppetEntity puppet) {
         SREGameWorldComponent game = SREGameWorldComponent.KEY.getNullable(player.level());
         boolean aliveOrCreative = player.isAlive() && !player.isSpectator()
-                && (GameUtils.isPlayerAliveAndSurvival(player) || player.isCreative());
+                && (PlayerParticipation.isActive(player) || player.isCreative());
         if (!aliveOrCreative) {
             return;
         }

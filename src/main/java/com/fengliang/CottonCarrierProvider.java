@@ -14,7 +14,7 @@ import com.habitrain.core.api.role.v2.definition.RoleEconomyProfile;
 import com.habitrain.core.api.role.v2.definition.RoleFactionProfile;
 import com.habitrain.core.api.role.v2.definition.RolePresentation;
 import com.habitrain.core.api.role.v2.definition.RoleSpawnProfile;
-import io.wifi.starrailexpress.SRE;
+import io.wifi.starrailexpress.api.role.RoleRuntime;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.api.SRERole.MoodType;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
@@ -22,7 +22,7 @@ import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
 import io.wifi.starrailexpress.event.OnGameEnd;
 import io.wifi.starrailexpress.event.OnGameStarted;
 import io.wifi.starrailexpress.event.OnPlayerDeath;
-import io.wifi.starrailexpress.game.GameUtils;
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import io.wifi.starrailexpress.util.ShopEntry;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
@@ -289,7 +289,7 @@ public final class CottonCarrierProvider {
         // Claim one entity interaction so vanilla does not retry the other hand or use the dye.
         if (level.isClientSide()) return InteractionResult.SUCCESS;
         if (!(player instanceof ServerPlayer actor) || !(recipient instanceof ServerPlayer target)
-                || !GameUtils.isPlayerAliveAndSurvival(actor) || !GameUtils.isPlayerAliveAndSurvival(target)
+                || !PlayerParticipation.isActive(actor) || !PlayerParticipation.isActive(target)
                 || !actor.isAlive() || !target.isAlive() || actor.hasEffect(ModEffects.SAFE_TIME)
                 || actor.hasEffect(ModEffects.USED_BANED) || target.hasEffect(ModEffects.SAFE_TIME)) {
             player.displayClientMessage(Component.translatable("message.fengliang.cotton_carrier.gift_blocked"), true);
@@ -323,7 +323,7 @@ public final class CottonCarrierProvider {
     }
 
     private static boolean hasCarrierRole(ServerPlayer player) {
-        if (SRE.isLobby) {
+        if (RoleRuntime.inLobby()) {
             return false;
         }
         SREGameWorldComponent game = SREGameWorldComponent.KEY.get(player.level());
@@ -335,6 +335,6 @@ public final class CottonCarrierProvider {
     }
 
     private static boolean isActive(ServerPlayer player) {
-        return GameUtils.isPlayerAliveAndSurvival(player) && hasCarrierRole(player);
+        return PlayerParticipation.isActive(player) && hasCarrierRole(player);
     }
 }

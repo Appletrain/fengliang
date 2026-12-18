@@ -20,7 +20,7 @@ import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
 import io.wifi.starrailexpress.content.entity.PlayerBodyEntity;
 import io.wifi.starrailexpress.event.OnGameEnd;
 import io.wifi.starrailexpress.event.OnGameStarted;
-import io.wifi.starrailexpress.game.GameUtils;
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import io.wifi.starrailexpress.index.TMMItems;
 import io.wifi.starrailexpress.util.ShopEntry;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
@@ -525,7 +525,7 @@ public final class CleanerProvider {
         }
         int count = 0;
         for (ServerPlayer target : server.getPlayerList().getPlayers()) {
-            if (!GameUtils.isPlayerAliveAndSurvival(target)) {
+            if (!PlayerParticipation.isActive(target)) {
                 continue;
             }
             SREGameWorldComponent game = SREGameWorldComponent.KEY.get(target.level());
@@ -561,7 +561,7 @@ public final class CleanerProvider {
     }
 
     private static boolean isActive(ServerPlayer player) {
-        if (!GameUtils.isPlayerAliveAndSurvival(player)) {
+        if (!PlayerParticipation.isActive(player)) {
             return false;
         }
         SREGameWorldComponent game = SREGameWorldComponent.KEY.get(player.level());

@@ -1,6 +1,6 @@
 package com.fengliang;
 
-import io.wifi.starrailexpress.game.GameConstants;
+import io.wifi.starrailexpress.contract.match.RoundTime;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
@@ -14,11 +14,11 @@ public final class PerformerConstants {
     public static final int ROLE_COLOR = (107 << 16) | (23 << 8) | 176;
 
     /** 开局第一次可录制前等待 30 秒。 */
-    public static final int INITIAL_COOLDOWN_TICKS = GameConstants.getInTicks(0, 30);
+    public static final int INITIAL_COOLDOWN_TICKS = RoundTime.ticks(0, 30);
     /** 一次录制最长 30 秒。 */
-    public static final int RECORD_DURATION_TICKS = GameConstants.getInTicks(0, 30);
+    public static final int RECORD_DURATION_TICKS = RoundTime.ticks(0, 30);
     /** 一次播放结束后进入 45 秒冷却。 */
-    public static final int PLAYBACK_COOLDOWN_TICKS = GameConstants.getInTicks(0, 45);
+    public static final int PLAYBACK_COOLDOWN_TICKS = RoundTime.ticks(0, 45);
 
     /** 皮套被「非本人、且非杀手同伙」的玩家用武器击杀时，奖励给表演者的金币。 */
     public static final int PUPPET_KILL_REWARD_COINS = 50;

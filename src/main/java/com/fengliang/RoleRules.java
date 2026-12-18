@@ -6,7 +6,7 @@ import io.wifi.starrailexpress.api.PlayerActionRules;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.projectile.windcharge.AbstractWindCharge;
 import net.minecraft.world.damagesource.DamageTypes;
-import io.wifi.starrailexpress.game.GameUtils;
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import io.wifi.starrailexpress.game.GameConstants;
 import io.wifi.starrailexpress.index.TMMItems;
 import io.wifi.starrailexpress.index.TMMSounds;
@@ -59,7 +59,7 @@ final class RoleRules {
         });
         PlayerActionRules.registerAttack((player, target) -> {
             PerformerServerHooks.recordAttack(player);
-            if (player.isAlive() && !player.isSpectator() && (GameUtils.isPlayerAliveAndSurvival(player) || player.isCreative())
+            if (player.isAlive() && !player.isSpectator() && (PlayerParticipation.isActive(player) || player.isCreative())
                     && player.getMainHandItem().is(TMMItems.BAT) && !player.getCooldowns().isOnCooldown(TMMItems.BAT)
                     && player.getAttackStrengthScale(.5f) >= 1f
                     && PerformerServerHooks.stopPlaybackByWeaponTarget(target, player, GameConstants.DeathReasons.BAT)) {

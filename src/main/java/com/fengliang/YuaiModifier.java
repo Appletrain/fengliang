@@ -8,7 +8,7 @@ import io.wifi.starrailexpress.event.OnGameEnd;
 import io.wifi.starrailexpress.event.OnGameInitialized;
 import io.wifi.starrailexpress.event.OnGameStarted;
 import io.wifi.starrailexpress.event.OnPlayerDeathWithKiller;
-import io.wifi.starrailexpress.game.GameUtils;
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -169,14 +169,14 @@ public final class YuaiModifier {
             return null;
         }
         if (killer instanceof ServerPlayer killerPlayer && killerPlayer != dead
-                && GameUtils.isPlayerAliveAndSurvival(killerPlayer)
+                && PlayerParticipation.isActive(killerPlayer)
                 && canHoldYuai(game.getRole(killerPlayer))) {
             return killerPlayer;
         }
         List<ServerPlayer> allowed = new ArrayList<>();
         List<ServerPlayer> neutrals = new ArrayList<>();
         for (ServerPlayer candidate : server.getPlayerList().getPlayers()) {
-            if (candidate == dead || !GameUtils.isPlayerAliveAndSurvival(candidate)) {
+            if (candidate == dead || !PlayerParticipation.isActive(candidate)) {
                 continue;
             }
             SRERole role = game.getRole(candidate);
@@ -240,7 +240,7 @@ public final class YuaiModifier {
         int good = 0;
         int killer = 0;
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            if (!GameUtils.isPlayerAliveAndSurvival(player)) {
+            if (!PlayerParticipation.isActive(player)) {
                 continue;
             }
             SRERole role = game.getRole(player);
@@ -271,7 +271,7 @@ public final class YuaiModifier {
             if (!modifiers.isModifier(holder, YUAI)) {
                 continue;
             }
-            if (!GameUtils.isPlayerAliveAndSurvival(holder)) {
+            if (!PlayerParticipation.isActive(holder)) {
                 continue;
             }
             SRERole role = game.getRole(holder);

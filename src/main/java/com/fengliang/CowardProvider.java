@@ -16,7 +16,7 @@ import io.wifi.starrailexpress.api.SRERole.MoodType;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.event.OnGameEnd;
 import io.wifi.starrailexpress.event.OnGameStarted;
-import io.wifi.starrailexpress.game.GameUtils;
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import io.wifi.starrailexpress.util.ShopEntry;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
@@ -156,7 +156,7 @@ public final class CowardProvider {
 
     /** 仅在对局运行中、玩家存活（非旁观/创造）且角色为胆小鬼时生效。 */
     public static boolean isActive(Player player) {
-        if (player == null || !GameUtils.isPlayerAliveAndSurvival(player)) {
+        if (player == null || !PlayerParticipation.isActive(player)) {
             return false;
         }
         SREGameWorldComponent game = SREGameWorldComponent.KEY.getNullable(player.level());

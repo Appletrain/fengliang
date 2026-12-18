@@ -15,7 +15,7 @@ import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.content.command.StaminaCommand;
 import io.wifi.starrailexpress.event.OnGameEnd;
 import io.wifi.starrailexpress.event.OnGameStarted;
-import io.wifi.starrailexpress.game.GameUtils;
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import io.wifi.starrailexpress.util.PlayerStaminaGetter;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -302,12 +302,12 @@ public final class RollerSkaterProvider {
     }
 
     private static boolean hitSomeone(ServerPlayer dasher) {
-        if (!GameUtils.isPlayerAliveAndSurvival(dasher) || hasFeather(dasher)) {
+        if (!PlayerParticipation.isActive(dasher) || hasFeather(dasher)) {
             return false;
         }
         AABB box = dasher.getBoundingBox();
         for (ServerPlayer other : dasher.serverLevel().players()) {
-            if (other == dasher || !GameUtils.isPlayerAliveAndSurvival(other)) {
+            if (other == dasher || !PlayerParticipation.isActive(other)) {
                 continue;
             }
             if (hasFeather(other)) {
@@ -369,7 +369,7 @@ public final class RollerSkaterProvider {
     }
 
     public static boolean isActive(ServerPlayer player) {
-        if (player == null || !GameUtils.isPlayerAliveAndSurvival(player)) {
+        if (player == null || !PlayerParticipation.isActive(player)) {
             return false;
         }
         SREGameWorldComponent game = SREGameWorldComponent.KEY.getNullable(player.level());

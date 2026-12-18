@@ -19,7 +19,7 @@ import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREPlayerPsychoComponent;
 import io.wifi.starrailexpress.cca.SREWorldBlackoutComponent;
 import io.wifi.starrailexpress.game.GameConstants;
-import io.wifi.starrailexpress.game.GameUtils;
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import io.wifi.starrailexpress.util.SREItemUtils;
 import io.wifi.starrailexpress.util.ShopEntry;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -209,7 +209,7 @@ public final class BetterDreamProvider {
         }
         ServerPlayer player = context.player();
         if (player.isSpectator()
-                || !GameUtils.isPlayerAliveAndSurvival(player)
+                || !PlayerParticipation.isActive(player)
                 || player.hasEffect(ModEffects.USED_BANED)) {
             return false;
         }
@@ -222,7 +222,7 @@ public final class BetterDreamProvider {
         }
         ServerPlayer player = context.player();
         if (player.isSpectator()
-                || !GameUtils.isPlayerAliveAndSurvival(player)
+                || !PlayerParticipation.isActive(player)
                 || player.hasEffect(ModEffects.INVENTORY_BANED)
                 || player.hasEffect(ModEffects.USED_BANED)) {
             return false;

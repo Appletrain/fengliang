@@ -15,7 +15,7 @@ import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.api.SRERole.MoodType;
 import io.wifi.starrailexpress.cca.SREAbilityPlayerComponent;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
-import io.wifi.starrailexpress.game.GameUtils;
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import io.wifi.starrailexpress.game.ShopContent;
 import io.wifi.starrailexpress.util.ShopEntry;
 import net.minecraft.network.chat.Component;
@@ -154,7 +154,7 @@ public final class PerformerProvider {
     public static void handleAbility(ServerPlayer player) {
         SREGameWorldComponent game = SREGameWorldComponent.KEY.getNullable(player.level());
         if (game == null || !game.isRunning() || !isActive(player)
-                || !GameUtils.isPlayerAliveAndSurvival(player)
+                || !PlayerParticipation.isActive(player)
                 || isAbilityBlocked(player)) {
             return;
         }
@@ -257,7 +257,7 @@ public final class PerformerProvider {
     private static boolean canSwitchTarget(ServerPlayer player) {
         SREGameWorldComponent game = SREGameWorldComponent.KEY.getNullable(player.level());
         if (game == null || !game.isRunning() || !isActive(player)
-                || !GameUtils.isPlayerAliveAndSurvival(player)) {
+                || !PlayerParticipation.isActive(player)) {
             return false;
         }
         long now = player.serverLevel().getGameTime();

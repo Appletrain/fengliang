@@ -25,7 +25,7 @@ import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
 import io.wifi.starrailexpress.event.OnGameEnd;
 import io.wifi.starrailexpress.event.OnGameStarted;
 import io.wifi.starrailexpress.event.OnPlayerDeath;
-import io.wifi.starrailexpress.game.GameUtils;
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import io.wifi.starrailexpress.index.TMMItems;
 import io.wifi.starrailexpress.index.tag.TMMItemTags;
 import io.wifi.starrailexpress.util.ShopEntry;
@@ -657,6 +657,6 @@ public final class SilentHunterProvider {
         return player.isAlive()
                 && !player.isSpectator()
                 && player.gameMode.getGameModeForPlayer() == GameType.ADVENTURE
-                && GameUtils.isPlayerAliveAndSurvival(player);
+                && PlayerParticipation.isActive(player);
     }
 }

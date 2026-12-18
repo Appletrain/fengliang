@@ -10,7 +10,7 @@ import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
 import io.wifi.starrailexpress.content.entity.PlayerBodyEntity;
 import io.wifi.starrailexpress.event.EarlyKillPlayer;
-import io.wifi.starrailexpress.game.GameUtils;
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import io.wifi.starrailexpress.index.TMMEntities;
 import io.wifi.starrailexpress.index.TMMSounds;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
@@ -467,7 +467,7 @@ public final class PerformerPlaybackManager {
                 return true;
             }
             if (this.owner.hasDisconnected() || this.owner.isRemoved()
-                    || !GameUtils.isPlayerAliveAndSurvival(this.owner)) {
+                    || !PlayerParticipation.isActive(this.owner)) {
                 return true;
             }
 

@@ -2,7 +2,7 @@ package com.fengliang.client;
 
 import com.fengliang.MushroomConstants;
 import io.wifi.starrailexpress.api.SRERole;
-import io.wifi.starrailexpress.client.SREClient;
+import io.wifi.starrailexpress.api.role.RoleClient;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -64,10 +64,10 @@ public final class MushroomGrowerHud {
     }
 
     private static boolean isLocalGrower(LocalPlayer player) {
-        if (SREClient.gameComponent == null) {
+        if (RoleClient.game() == null) {
             return false;
         }
-        SRERole role = SREClient.gameComponent.getRole(player);
+        SRERole role = RoleClient.game().getRole(player);
         return role != null && MushroomConstants.ROLE_ID.equals(role.identifier());
     }
 }

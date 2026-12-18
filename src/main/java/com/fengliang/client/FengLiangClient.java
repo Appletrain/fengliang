@@ -28,7 +28,7 @@ import com.fengliang.network.PerformerStatusS2CPayload;
 import com.fengliang.network.RollerSkaterDashResultS2CPayload;
 import com.fengliang.network.ToggleDeathChannelPayload;
 import com.fengliang.network.YuaiRevealS2CPayload;
-import io.wifi.starrailexpress.client.SREClient;
+import io.wifi.starrailexpress.api.role.RoleClient;
 import io.wifi.starrailexpress.client.util.ClientKeyEdgeGuard;
 import io.wifi.starrailexpress.content.entity.PlayerBodyEntity;
 import io.wifi.starrailexpress.event.client.OnGameStartedClient;
@@ -218,7 +218,7 @@ public final class FengLiangClient implements ClientModInitializer {
 
     /** 仅为清洁工与养菇人定时刷新尸体高亮缓存，避免影响其余角色的缓存命中。 */
     private static void refreshBodyHighlights(Minecraft client) {
-        if (client.level == null || client.player == null || !SREClient.isInstinctEnabled()) {
+        if (client.level == null || client.player == null || !RoleClient.isInstinctEnabled()) {
             return;
         }
         if (!CleanerProvider.isLocalCleaner(client.player)
@@ -227,7 +227,7 @@ public final class FengLiangClient implements ClientModInitializer {
         }
         for (Entity entity : client.level.entitiesForRendering()) {
             if (entity instanceof PlayerBodyEntity) {
-                SREClient.cachedHighLightMap.remove(entity.getUUID());
+                RoleClient.invalidateHighlight(entity.getUUID());
             }
         }
     }

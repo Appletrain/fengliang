@@ -4,7 +4,7 @@ import com.fengliang.NunProvider;
 import io.wifi.starrailexpress.api.RolePassive;
 import io.wifi.starrailexpress.api.RoleSkill;
 import io.wifi.starrailexpress.api.SRERole;
-import io.wifi.starrailexpress.client.SREClient;
+import io.wifi.starrailexpress.api.role.RoleClient;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -49,13 +49,13 @@ public final class NunHud {
         if (mc.player == null || mc.options.hideGui || mc.screen != null) {
             return;
         }
-        if (SREClient.gameComponent == null || !SREClient.gameComponent.isRunning()) {
+        if (RoleClient.game() == null || !RoleClient.game().isRunning()) {
             if (NunClientState.hasTarget()) {
                 NunClientState.reset();
             }
             return;
         }
-        SRERole role = SREClient.gameComponent.getRole(mc.player);
+        SRERole role = RoleClient.game().getRole(mc.player);
         if (role == null || !NunProvider.NUN_ID.equals(role.identifier())) {
             if (NunClientState.hasTarget()) {
                 NunClientState.reset();

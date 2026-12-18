@@ -1,5 +1,6 @@
 package com.fengliang;
 
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import io.wifi.starrailexpress.compat.CrosshairaddonsCompat;
 import io.wifi.starrailexpress.content.entity.GrenadeEntity;
 import io.wifi.starrailexpress.content.entity.StickyGrenadeEntity;
@@ -218,7 +219,7 @@ public final class PerformerActionExecutor {
         proxy.level().playSound(null, proxy.blockPosition(), TMMSounds.ITEM_BAT_HIT,
                 SoundSource.PLAYERS, 3.0F, 1.0F);
         LOGGER.debug("[performer-melee] bat-hit target={} strength={} eliminated={}",
-                target.getGameProfile().getName(), strengthPercent, !GameUtils.isPlayerAliveAndSurvival(target));
+                target.getGameProfile().getName(), strengthPercent, !PlayerParticipation.isActive(target));
     }
 
     /** 严格仅匹配真球棒，排除实现 HeldLikeBat 的短霰弹枪与假球棒。 */
@@ -498,7 +499,7 @@ public final class PerformerActionExecutor {
                 AABB tileBox = new AABB(bx, pBlockY - 1, bz, bx + 1, pBlockY + 2, bz + 1);
                 List<Player> tilePlayers = level.getEntitiesOfClass(Player.class, tileBox,
                         p -> p != proxy && !p.getUUID().equals(owner.getUUID())
-                                && GameUtils.isPlayerAliveAndSurvival(p));
+                                && PlayerParticipation.isActive(p));
                 for (Player target : tilePlayers) {
                     if (processed.contains(target.getId())
                             || !hasLineOfSight(level, proxy, proxy.getEyePosition(), target.getEyePosition())) {
@@ -668,7 +669,7 @@ public final class PerformerActionExecutor {
             if (player == proxy || player.getUUID().equals(proxy.getMagicianOwnerUuid())) {
                 continue;
             }
-            if (!GameUtils.isPlayerAliveAndSurvival(player)) {
+            if (!PlayerParticipation.isActive(player)) {
                 continue;
             }
             Optional<Vec3> hit = player.getBoundingBox().inflate(inflate).clip(eye, effectiveEnd);
