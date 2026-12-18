@@ -1,5 +1,7 @@
 package com.fengliang;
 
+import io.wifi.starrailexpress.contract.economy.EconomyEvents.LedgerCategory;
+
 import com.habitrain.core.api.role.v2.RoleExtensionRegistrar;
 import com.habitrain.core.api.role.v2.RoleKey;
 import com.habitrain.core.api.role.v2.definition.RoleCompatibilityProfile;
@@ -241,7 +243,7 @@ public final class CottonAdminProvider {
                 tag -> tag.putInt(LEAD_INCOME_KEY, earned + 1));
         SREPlayerShopComponent shop = SREPlayerShopComponent.KEY.getNullable(attacker);
         if (shop != null) {
-            shop.addToBalance(1);
+            shop.award(1, LedgerCategory.MODIFIER_EFFECT);
         }
     }
 }

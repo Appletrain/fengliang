@@ -1,5 +1,7 @@
 package com.fengliang;
 
+import io.wifi.starrailexpress.contract.economy.EconomyEvents.LedgerCategory;
+
 import com.fengliang.network.NunPrayerTargetS2CPayload;
 import com.habitrain.core.api.role.v2.RoleExtensionRegistrar;
 import com.habitrain.core.api.role.v2.RoleKey;
@@ -411,7 +413,7 @@ public final class NunProvider {
         if (target != null && !target.hasDisconnected() && isAdventure(target)) {
             SREPlayerShopComponent shop = SREPlayerShopComponent.KEY.getNullable(target);
             if (shop != null) {
-                shop.addToBalance(TASK_GIFT_COINS);
+                shop.award(TASK_GIFT_COINS, LedgerCategory.MODIFIER_EFFECT);
             }
             target.displayClientMessage(Component.translatable(
                     "message.fengliang.nun.task_gift", TASK_GIFT_COINS), false);
@@ -429,7 +431,7 @@ public final class NunProvider {
 
         SREPlayerShopComponent shop = SREPlayerShopComponent.KEY.getNullable(player);
         if (shop != null) {
-            shop.setBalance(100);
+            shop.replaceBalance(100, LedgerCategory.MODIFIER_EFFECT);
         }
     }
 
@@ -443,7 +445,7 @@ public final class NunProvider {
             applyInitialCooldown(player);
             SREPlayerShopComponent shop = SREPlayerShopComponent.KEY.getNullable(player);
             if (shop != null) {
-                shop.setBalance(100);
+                shop.replaceBalance(100, LedgerCategory.MODIFIER_EFFECT);
             }
         }
     }
@@ -490,7 +492,7 @@ public final class NunProvider {
             if (killerRole != null && killerRole.canEarnKillerCoinAwardsFromKills()) {
                 SREPlayerShopComponent shop = SREPlayerShopComponent.KEY.getNullable(killer);
                 if (shop != null) {
-                    shop.addToBalance(KILL_BASE_REWARD + (prayingWhenKilled ? KILL_PRAYER_BONUS : 0));
+                    shop.award(KILL_BASE_REWARD + (prayingWhenKilled ? KILL_PRAYER_BONUS : 0), LedgerCategory.MODIFIER_EFFECT);
                 }
             }
         }

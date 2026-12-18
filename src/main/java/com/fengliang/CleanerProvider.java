@@ -1,5 +1,7 @@
 package com.fengliang;
 
+import io.wifi.starrailexpress.contract.economy.EconomyEvents.LedgerCategory;
+
 import com.fengliang.network.CleanerStopS2CPayload;
 import com.habitrain.core.api.role.v2.RoleExtensionRegistrar;
 import com.habitrain.core.api.role.v2.RoleKey;
@@ -535,7 +537,7 @@ public final class CleanerProvider {
             }
             SREPlayerShopComponent shop = SREPlayerShopComponent.KEY.getNullable(target);
             if (shop != null) {
-                shop.addToBalance(REWARD_COINS);
+                shop.award(REWARD_COINS, LedgerCategory.MODIFIER_EFFECT);
                 count++;
                 // 与 King「你听到了帝王引擎」同款：动作栏一行提示。
                 target.displayClientMessage(Component.translatable(

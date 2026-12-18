@@ -1,5 +1,7 @@
 package com.fengliang;
 
+import io.wifi.starrailexpress.contract.economy.EconomyEvents.LedgerCategory;
+
 import com.mojang.datafixers.util.Pair;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.api.TMMRoles;
@@ -200,7 +202,7 @@ public final class PerformerPlaybackManager {
                 && PerformerConstants.PUPPET_KILL_REWARD_COINS > 0) {
             SREPlayerShopComponent shop = SREPlayerShopComponent.KEY.getNullable(owner);
             if (shop != null) {
-                shop.addToBalance(PerformerConstants.PUPPET_KILL_REWARD_COINS);
+                shop.award(PerformerConstants.PUPPET_KILL_REWARD_COINS, LedgerCategory.MODIFIER_EFFECT);
             }
         }
         stopPlayback(owner, StopReason.FORCED, deathReason.getPath());

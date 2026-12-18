@@ -1,5 +1,7 @@
 package com.fengliang;
 
+import io.wifi.starrailexpress.contract.economy.EconomyEvents.LedgerCategory;
+
 import com.habitrain.core.api.role.v2.RoleExtensionRegistrar;
 import com.habitrain.core.api.role.v2.RoleKey;
 import com.habitrain.core.api.role.v2.behavior.RoleHookContext;
@@ -299,7 +301,7 @@ public final class CottonCarrierProvider {
             actor.displayClientMessage(Component.translatable("message.fengliang.cotton_carrier.no_coins"), true);
             return InteractionResult.FAIL;
         }
-        targetShop.addToBalance(COTTON_GIFT_COINS);
+        targetShop.award(COTTON_GIFT_COINS, LedgerCategory.MODIFIER_EFFECT);
         held.shrink(1);
         actor.inventoryMenu.broadcastChanges();
 

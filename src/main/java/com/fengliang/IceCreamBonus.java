@@ -1,5 +1,7 @@
 package com.fengliang;
 
+import io.wifi.starrailexpress.contract.economy.EconomyEvents.LedgerCategory;
+
 import io.wifi.starrailexpress.cca.SREPlayerMoodComponent;
 import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
 import net.minecraft.network.chat.Component;
@@ -19,7 +21,7 @@ public final class IceCreamBonus {
         if (roll < 50) {
             SREPlayerShopComponent shop = SREPlayerShopComponent.KEY.getNullable(player);
             if (shop != null) {
-                shop.addToBalance(15);
+                shop.award(15, LedgerCategory.MODIFIER_EFFECT);
             }
             player.displayClientMessage(
                     Component.translatable("message.fengliang.ice_cream.bonus_coins"), false);

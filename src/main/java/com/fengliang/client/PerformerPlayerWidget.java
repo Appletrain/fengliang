@@ -1,5 +1,6 @@
 package com.fengliang.client;
 
+import io.wifi.starrailexpress.contract.client.PlayerSeat;
 import com.fengliang.network.PerformerPickTargetC2SPayload;
 import com.fengliang.PerformerProvider;
 import com.habitrain.core.api.role.v2.client.RoleInventoryPanelSpec;
@@ -15,7 +16,7 @@ import java.util.Objects;
 /**
  * 表演者背包里的「玩家头像」控件：对接 {@code habitrain_core 2.1.2} 的 {@code AppleInventoryPlayerStrip} 席位滑轨选中态。
  */
-public final class PerformerPlayerWidget extends Button implements RoleInventoryPanelSpec.LiveAvatar {
+public final class PerformerPlayerWidget extends Button implements RoleInventoryPanelSpec.LiveAvatar, PlayerSeat {
     static void registerPanel() {
         var panel = new RoleInventoryPanelSpec.PlayerAvatarGridSpec(PerformerProvider.ID, 0,
                 Component.translatable("gui.fengliang.performer.tip"), PerformerProvider::isActive,
@@ -108,4 +109,7 @@ public final class PerformerPlayerWidget extends Button implements RoleInventory
             graphics.renderOutline(px, py, w, h, 0xFF55FF55);
         }
     }
+
+    @Override public PlayerInfo seatInfo() { return info; }
+    @Override public Component seatLabel() { return displayText; }
 }

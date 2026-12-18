@@ -1,5 +1,7 @@
 package com.fengliang;
 
+import io.wifi.starrailexpress.contract.economy.EconomyEvents.LedgerCategory;
+
 import io.wifi.starrailexpress.api.PlayerActionRules;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.projectile.windcharge.AbstractWindCharge;
@@ -160,7 +162,7 @@ final class RoleRules {
             dispatch.run();
             if (nunPraying && NunProvider.onNunTaskFinished(serverPlayer)) {
                 if (shop != null && shop.balance > balanceBefore) {
-                    shop.setBalance(balanceBefore);
+                    shop.replaceBalance(balanceBefore, LedgerCategory.MODIFIER_EFFECT);
                 }
             }
         } finally {
