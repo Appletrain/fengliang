@@ -78,7 +78,7 @@ public final class PerformerPlaybackManager {
         // 玩家开始追踪皮套时立即下发完整 6 槽装备，避免 addFreshEntity 首帧丢装备包。
         EntityTrackingEvents.START_TRACKING.register((trackedEntity, player) -> {
             if (trackedEntity instanceof PerformerPuppetEntity puppet) {
-                player.connection.send(puppet.createFullEquipmentPacket());
+                player.connection.send(puppet.createArmorPacket());
             }
         });
 
@@ -574,10 +574,10 @@ public final class PerformerPlaybackManager {
             }
         }
 
-        /** 仅在装备发生变化时向当前追踪皮套的玩家发送增量装备包，保留物品组件/皮肤且避免跨维广播。 */
+        /** 仅在护甲发生变化时向当前追踪皮套的玩家发送增量装备包，保留物品组件/皮肤且避免跨维广播。 */
         private void syncChangedEquipmentToTrackers() {
             List<Pair<EquipmentSlot, ItemStack>> changed = null;
-            for (EquipmentSlot slot : PerformerPuppetEntity.VISIBLE_SLOTS) {
+            for (EquipmentSlot slot : PerformerPuppetEntity.ARMOR_SLOTS) {
                 ItemStack current = this.puppet.getItemBySlot(slot);
                 ItemStack prev = this.lastSentEquipment.get(slot);
                 boolean same = prev != null
@@ -588,7 +588,7 @@ public final class PerformerPlaybackManager {
                     ItemStack copy = current.isEmpty() ? ItemStack.EMPTY : current.copy();
                     this.lastSentEquipment.put(slot, copy);
                     if (changed == null) {
-                        changed = new ArrayList<>(PerformerPuppetEntity.VISIBLE_SLOTS.length);
+                        changed = new ArrayList<>(PerformerPuppetEntity.ARMOR_SLOTS.length);
                     }
                     changed.add(Pair.of(slot, copy));
                 }
