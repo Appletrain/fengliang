@@ -41,6 +41,7 @@ public final class CowardGunCooldown {
     }
 
     public static boolean isExempt() {
+        if (io.wifi.starrailexpress.game.GameUtils.applyingSafeTimeCooldowns()) return true;
         Integer depth = EXEMPT_DEPTH.get();
         return depth != null && depth > 0;
     }

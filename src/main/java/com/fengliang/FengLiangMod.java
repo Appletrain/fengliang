@@ -31,6 +31,7 @@ import java.util.Map;
  */
 public final class FengLiangMod implements ModInitializer {
 
+    public static final String MOD_ID = "fengliang";
     private static final Logger LOGGER = LoggerFactory.getLogger("fengliang");
     private static final int SPAWN_ENABLE_CHANCE = 8000;
 
@@ -40,7 +41,8 @@ public final class FengLiangMod implements ModInitializer {
         MushroomItems.register();
         MushroomPlanting.register();
         FengLiangEntities.register();
-        SedativePlacer.register();
+        PlatterEffects.register();
+        RoleRules.register();
         IceCreamTracker.register();
         AlcoholismModifier.register();
         AmnesiaModifier.register();

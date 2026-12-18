@@ -1,6 +1,9 @@
 package com.fengliang.mixin;
 
 import net.minecraft.world.entity.Entity;
+import com.fengliang.WindChargeExplosionFlag;
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.projectile.windcharge.AbstractWindCharge;
 import net.minecraft.world.level.Explosion;
@@ -18,6 +21,22 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(Explosion.class)
 public abstract class WindChargeCenterKnockbackMixin {
+
+    @WrapMethod(method = "explode")
+    private void fengliang$wrapWindChargeExplosion(Operation<Void> original) {
+        Explosion self = (Explosion) (Object) this;
+        boolean windCharge = self.getDirectSourceEntity() instanceof AbstractWindCharge;
+        if (windCharge) {
+            WindChargeExplosionFlag.push();
+        }
+        try {
+            original.call();
+        } finally {
+            if (windCharge) {
+                WindChargeExplosionFlag.pop();
+            }
+        }
+    }
 
     @Inject(method = "finalizeExplosion", at = @At("TAIL"))
     private void fengliang$randomizeCenterItemPush(boolean spawnParticles, CallbackInfo ci) {

@@ -41,7 +41,7 @@ public abstract class ReplayVoiceGameModeMixin {
         return null;
     }
 
-    @Inject(method = "onEntitySound", at = @At("HEAD"), cancellable = true, require = 0)
+    @Inject(method = "onEntitySound", at = @At("HEAD"), cancellable = true)
     private static void fengliang$onEntitySound(ClientReceiveSoundEvent.EntitySound event, CallbackInfo ci) {
         Player speaker = fengliang$findPlayer(event.getEntityId());
         if (speaker != null && speaker.isSpectator()) {
@@ -62,7 +62,7 @@ public abstract class ReplayVoiceGameModeMixin {
         ci.cancel();
     }
 
-    @Inject(method = "onLocationalSound", at = @At("HEAD"), cancellable = true, require = 0)
+    @Inject(method = "onLocationalSound", at = @At("HEAD"), cancellable = true)
     private static void fengliang$onLocationalSound(ClientReceiveSoundEvent.LocationalSound event, CallbackInfo ci) {
         Player speaker = fengliang$findPlayer(event.getId());
         if (speaker != null && speaker.isSpectator()) {
@@ -70,7 +70,7 @@ public abstract class ReplayVoiceGameModeMixin {
         }
     }
 
-    @Inject(method = "onStaticSound", at = @At("HEAD"), cancellable = true, require = 0)
+    @Inject(method = "onStaticSound", at = @At("HEAD"), cancellable = true)
     private static void fengliang$onStaticSound(ClientReceiveSoundEvent.StaticSound event, CallbackInfo ci) {
         Player speaker = fengliang$findPlayer(event.getId());
         if (speaker != null && speaker.isSpectator()) {

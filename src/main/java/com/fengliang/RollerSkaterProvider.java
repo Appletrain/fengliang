@@ -42,7 +42,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 旱冰运动员（{@code noellesroles:roller_skater}，平民阵营）。
+ * 旱冰运动员（{@code fengliang:roller_skater}，平民阵营）。
  */
 public final class RollerSkaterProvider {
 

@@ -1,5 +1,6 @@
 package com.fengliang.network;
 
+import com.fengliang.FengLiangMod;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -12,7 +13,7 @@ public record ToggleDeathChannelPayload() implements CustomPacketPayload {
 
     public static final CustomPacketPayload.Type<ToggleDeathChannelPayload> ID =
             new CustomPacketPayload.Type<>(
-                    ResourceLocation.fromNamespaceAndPath("noellesroles", "toggle_death_channel"));
+                    ResourceLocation.fromNamespaceAndPath(FengLiangMod.MOD_ID, "toggle_death_channel"));
 
     public static final StreamCodec<RegistryFriendlyByteBuf, ToggleDeathChannelPayload> CODEC =
             StreamCodec.unit(new ToggleDeathChannelPayload());

@@ -1,6 +1,8 @@
 package com.fengliang.client;
 
 import com.fengliang.network.PerformerPickTargetC2SPayload;
+import com.fengliang.PerformerProvider;
+import com.habitrain.core.api.role.v2.client.RoleInventoryPanelSpec;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
@@ -13,7 +15,19 @@ import java.util.Objects;
 /**
  * 表演者背包里的「玩家头像」控件：对接 {@code habitrain_core 2.1.2} 的 {@code AppleInventoryPlayerStrip} 席位滑轨选中态。
  */
-public final class PerformerPlayerWidget extends Button {
+public final class PerformerPlayerWidget extends Button implements RoleInventoryPanelSpec.LiveAvatar {
+    static void registerPanel() {
+        var panel = new RoleInventoryPanelSpec.PlayerAvatarGridSpec(PerformerProvider.ID, 0,
+                Component.translatable("gui.fengliang.performer.tip"), PerformerProvider::isActive,
+                (self, candidate, alive) -> !candidate.equals(self.getUUID()) || self.connection.getOnlinePlayers().size() == 1,
+                RoleInventoryPanelSpec.AvatarBadgeRenderer.NONE, (self, candidate) -> {
+                    PlayerInfo info = self.connection.getPlayerInfo(candidate);
+                    if (info != null) select(safeName(info));
+                });
+        RoleInventoryPanelSpec.Registry.register(panel, (screen, x, y, info) -> new PerformerPlayerWidget(x, y, 20, 20, info));
+    }
+
+    @Override public void syncCustomSeatState() { refreshSeatState(); }
 
     private final String name;
     private final PlayerInfo info;
@@ -35,11 +49,16 @@ public final class PerformerPlayerWidget extends Button {
         return n == null ? "" : n;
     }
 
+    private static void select(String name) {
+        if (name.isBlank()) return;
+        ClientPlayNetworking.send(new PerformerPickTargetC2SPayload(name));
+        PerformerClientState.targetName = name;
+    }
+
     private static OnPress press(String name) {
         return button -> {
             if (!name.isBlank()) {
-                ClientPlayNetworking.send(new PerformerPickTargetC2SPayload(name));
-                PerformerClientState.targetName = name;
+                select(name);
                 if (button instanceof PerformerPlayerWidget widget) {
                     widget.refreshSeatState();
                 }

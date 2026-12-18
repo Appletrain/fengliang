@@ -30,6 +30,7 @@ public final class MushroomGrowerInstinctColor {
     }
 
     public static void register() {
+        GrowingMushroomEntity.registerClientOutline(MushroomGrowerInstinctColor::shouldOutline, MUSHROOM_OUTLINE_COLOR);
         CommonInstinctEvents.ALIVE_COMMON_BEFORE_EVENT.register(MushroomGrowerInstinctColor::resolve);
     }
 

@@ -433,6 +433,6 @@ public final class KingProvider {
         if (direct != null && direct != Items.AIR) {
             return direct;
         }
-        return BuiltInRegistries.ITEM.get(ResourceLocation.fromNamespaceAndPath(MOD_ID, "fake_revolver"));
+        return BuiltInRegistries.ITEM.get(ResourceLocation.fromNamespaceAndPath("noellesroles", "fake_revolver"));
     }
 }

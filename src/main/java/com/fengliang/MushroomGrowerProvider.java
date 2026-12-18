@@ -24,7 +24,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 养菇人（{@code noellesroles:mushroom_grower}）。
+ * 养菇人（{@code fengliang:mushroom_grower}）。
  */
 public final class MushroomGrowerProvider {
 

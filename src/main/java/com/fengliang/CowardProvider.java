@@ -32,7 +32,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 胆小鬼（{@code noellesroles:coward}，平民阵营）。
+ * 胆小鬼（{@code fengliang:coward}，平民阵营）。
  */
 public final class CowardProvider {
 

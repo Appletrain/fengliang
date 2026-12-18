@@ -66,10 +66,10 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class NunProvider {
 
-    public static final String MOD_ID = "noellesroles";
+    public static final String MOD_ID = FengLiangMod.MOD_ID;
     public static final RoleKey NUN_KEY = RoleKey.of(MOD_ID, "nun");
     public static final ResourceLocation NUN_ID = ResourceLocation.fromNamespaceAndPath(MOD_ID, "nun");
-    public static final ResourceLocation WREATH_ID = ResourceLocation.fromNamespaceAndPath(MOD_ID, "wreath");
+    public static final ResourceLocation WREATH_ID = ResourceLocation.fromNamespaceAndPath("noellesroles", "wreath");
     public static final ResourceLocation SKILL_ID = ResourceLocation.fromNamespaceAndPath(MOD_ID, "nun_pray");
 
     private static final int SKILL_COOLDOWN_TICKS = 30 * 20;

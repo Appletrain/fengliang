@@ -1,9 +1,5 @@
-package com.fengliang.mixin;
+package com.fengliang;
 
-import com.fengliang.PerformerPlaybackManager;
-import com.fengliang.PerformerPuppetEntity;
-import com.fengliang.PerformerServerHooks;
-import com.fengliang.SilentHunterProvider;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.api.TMMRoles;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
@@ -14,50 +10,74 @@ import io.wifi.starrailexpress.game.KillerKnifeDurability;
 import io.wifi.starrailexpress.game.roles.SpecialGameModeRoles;
 import io.wifi.starrailexpress.index.TMMItems;
 import io.wifi.starrailexpress.index.TMMSounds;
-import io.wifi.starrailexpress.network.original.KnifeStabPayload;
-import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
 import org.agmas.noellesroles.content.effects.TimeStopEffect;
 import org.agmas.noellesroles.content.item.FakeKnifeItem;
 import org.agmas.noellesroles.content.item.NinjaKnifeItem;
 import org.agmas.noellesroles.init.ModEffects;
 import org.agmas.noellesroles.init.ModItems;
-import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import io.wifi.starrailexpress.contract.combat.WeaponCombatEvents;
+import io.wifi.starrailexpress.contract.combat.WeaponCombatEvents.GunKind;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import org.agmas.noellesroles.game.roles.innocence.fool.FoolPlayerComponent;
+import java.util.UUID;
 
-/**
- * 匕首/飞刀命中表演者皮套的服务端权威校验（对齐 SRE 5.0.0 {@code KnifeStabPayload} 与 {@code PuppeteerBodyKnifePayloadMixin}）。
- */
-@Mixin(value = KnifeStabPayload.Receiver.class, priority = 950)
-public abstract class KnifeStabPayloadMixin {
+final class PerformerCombat {
+    private PerformerCombat() {}
 
-    private static final double MAX_KNIFE_DISTANCE = 4.25D;
+    static void register() {
+        WeaponCombatEvents.AFTER_GUN_FIRED.register((context, verdict, eliminated) -> {
+            ServerPlayer shooter = context.shooter();
+            GunKind kind = context.kind();
+            if (kind == GunKind.SHORT_SHOTGUN) return; // Recorded on charge release.
+            if (kind == GunKind.SNIPER) PerformerServerHooks.recordSniperShoot(shooter);
+            else PerformerServerHooks.recordGunShoot(shooter);
+            if (!(verdict.resolvedTarget() instanceof PerformerPuppetEntity puppet)
+                    || !PerformerPlaybackManager.isPuppet(puppet)
+                    || puppet.distanceToSqr(shooter) >= (kind == GunKind.SNIPER ? 40000D : 900D)) return;
+            if (kind == GunKind.EXECUTIONER) {
+                execute(shooter, puppet);
+                return;
+            }
+            var reason = switch (kind) {
+                case SNIPER -> GameConstants.DeathReasons.SNIPER_RIFLE;
+                case ZERO_ONE_FIVE -> GameConstants.DeathReasons.ZERO_ONE_FIVE;
+                case REVOLVER -> context.weaponStack().is(TMMItems.DERRINGER) ? GameConstants.DeathReasons.DERRINGER
+                        : context.weaponStack().is(ModItems.EXECUTIONER_GUN) ? GameConstants.DeathReasons.EXECUTE
+                        : GameConstants.DeathReasons.REVOLVER;
+                default -> GameConstants.DeathReasons.REVOLVER;
+            };
+            PerformerServerHooks.stopPlaybackByWeaponTarget(puppet, shooter, reason);
+        });
+    }
 
-    private static final String FENGLIANG_RECEIVE =
-            "receive(Lio/wifi/starrailexpress/network/original/KnifeStabPayload;"
-                    + "Lnet/fabricmc/fabric/api/networking/v1/ServerPlayNetworking$Context;)V";
-
-    @Inject(method = FENGLIANG_RECEIVE, at = @At("HEAD"), cancellable = true)
-    private void fengliang$breakPlaybackOnKnifeStab(KnifeStabPayload payload,
-            ServerPlayNetworking.Context context, CallbackInfo ci) {
-        ServerPlayer player = context.player();
-        Entity target = player.serverLevel().getEntity(payload.target());
-        if (!(target instanceof PerformerPuppetEntity puppet)) {
-            return;
+    private static void execute(ServerPlayer shooter, PerformerPuppetEntity puppet) {
+        FoolPlayerComponent comp = FoolPlayerComponent.KEY.getNullable(shooter);
+        UUID disguisedUuid = puppet.getOwnerUuid().orElse(null);
+        if (comp != null && comp.hasActiveHeretic(shooter.level().getGameTime())
+                && comp.hereticTarget != null && comp.hereticTarget.equals(disguisedUuid)) {
+            PerformerServerHooks.stopPlaybackByWeaponTarget(
+                    puppet, shooter, GameConstants.DeathReasons.EXECUTE);
+        } else {
+            shooter.level().playSound(null, shooter.getX(), shooter.getY(), shooter.getZ(),
+                    SoundEvents.DISPENSER_FAIL, SoundSource.PLAYERS, 1.0F, 1.0F);
+            shooter.displayClientMessage(
+                    Component.translatable("message.noellesroles.fool.empty_shot")
+                            .withStyle(ChatFormatting.GRAY),
+                    true);
         }
+    }
 
+    static void stab(ServerPlayer player, PerformerPuppetEntity puppet) {
         SREGameWorldComponent game = SREGameWorldComponent.KEY.getNullable(player.level());
         boolean aliveOrCreative = player.isAlive() && !player.isSpectator()
                 && (GameUtils.isPlayerAliveAndSurvival(player) || player.isCreative());
         if (!aliveOrCreative) {
-            ci.cancel();
             return;
         }
         if (!player.isCreative()) {
@@ -66,14 +86,10 @@ public abstract class KnifeStabPayloadMixin {
                     || player.hasEffect(ModEffects.USED_BANED)
                     || (player.hasEffect(ModEffects.TIME_STOP)
                             && !TimeStopEffect.canMovePlayers.contains(player.getUUID()))) {
-                ci.cancel();
-                return;
+                    return;
             }
         }
-        if (puppet.distanceTo(player) > MAX_KNIFE_DISTANCE
-                || !PerformerPlaybackManager.isPuppet(puppet)
-                || !player.hasLineOfSight(puppet)) {
-            ci.cancel();
+        if (!PerformerPlaybackManager.isPuppet(puppet)) {
             return;
         }
 
@@ -83,13 +99,11 @@ public abstract class KnifeStabPayloadMixin {
         if (knife.isEmpty()
                 || player.getCooldowns().isOnCooldown(knife.getItem())
                 || player.getCooldowns().isOnCooldown(TMMItems.KNIFE)) {
-            ci.cancel();
             return;
         }
 
         SRERole role = game == null ? null : game.getRole(player);
         if (!player.isCreative() && role != null && !role.onUseKnife(player)) {
-            ci.cancel();
             return;
         }
 
@@ -98,7 +112,6 @@ public abstract class KnifeStabPayloadMixin {
         if (durabilityKnife && KillerKnifeDurability.isDepleted(knife)) {
             player.displayClientMessage(
                     Component.translatable("message.sre.knife.depleted").withStyle(ChatFormatting.DARK_RED), true);
-            ci.cancel();
             return;
         }
 
@@ -124,7 +137,6 @@ public abstract class KnifeStabPayloadMixin {
                 }
             }
         }
-        ci.cancel();
     }
 
     private static boolean isValidKnife(ItemStack stack) {

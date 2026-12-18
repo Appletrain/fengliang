@@ -49,7 +49,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class YuaiModifier {
 
     public static final ResourceLocation ID =
-            ResourceLocation.fromNamespaceAndPath("noellesroles", "yuai");
+            ResourceLocation.fromNamespaceAndPath(FengLiangMod.MOD_ID, "yuai");
 
     public static final int COLOR = 0xFF4A7DBF;
 

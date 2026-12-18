@@ -1,5 +1,19 @@
 package com.fengliang.client;
 
+import io.wifi.starrailexpress.client.CameraEffects;
+import io.wifi.starrailexpress.api.PlayerActionRules;
+
+import io.wifi.starrailexpress.client.gui.HudMoodRenderer;
+import io.wifi.starrailexpress.api.SRERole;
+import io.wifi.starrailexpress.api.SRERole.MoodType;
+import net.minecraft.resources.ResourceLocation;
+import com.fengliang.RoleRuntimeFix;
+import com.fengliang.RollerSkaterProvider;
+import io.wifi.starrailexpress.cca.SREPlayerMoodComponent;
+import io.wifi.starrailexpress.content.block_entity.PlateTrayBlockEntity;
+import io.wifi.starrailexpress.index.TMMParticles;
+import com.fengliang.PlatterEffects;
+import com.fengliang.SilentHunterProvider;
 import com.fengliang.CleanerProvider;
 import com.fengliang.FengLiangEntities;
 import com.fengliang.MushroomConstants;
@@ -49,6 +63,37 @@ public final class FengLiangClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        HudMoodRenderer.registerAppearance(new HudMoodRenderer.Appearance() {
+            @Override public MoodType type(SRERole role, MoodType original) {
+                if (!RoleRuntimeFix.isFengLiangRole(role.identifier())) return original;
+                if (RollerSkaterProvider.ID.equals(role.identifier())) return MoodType.REAL;
+                if (RoleRuntimeFix.wantsNeutralMood(role.identifier())) return MoodType.FAKE;
+                return original == MoodType.FAKE ? original : MoodType.REAL;
+            }
+            @Override public int color(SRERole role, int original) {
+                return RoleRuntimeFix.wantsNeutralMood(role.identifier()) ? RoleRuntimeFix.NEUTRAL_MOOD_PINK : original;
+            }
+            @Override public ResourceLocation icon(SRERole role, ResourceLocation original) {
+                if (!RollerSkaterProvider.ID.equals(role.identifier()) || HudMoodRenderer.MOOD_DEPRESSIVE.equals(original)
+                        || HudMoodRenderer.MOOD_MID.equals(original)) return original;
+                return HudMoodRenderer.MOOD_HAPPY;
+            }
+        });
+        SREPlayerMoodComponent.registerLowMoodDisplay(player -> Minecraft.getInstance().player == player
+                && MushroomClientState.isHallucinating());
+        PlateTrayBlockEntity.registerClientTick((level, pos, tray) -> {
+            var player = Minecraft.getInstance().player;
+            if (player == null) return;
+            if (tray.getPoisoner() != null && level.getGameTime() % 4 == 0
+                    && SilentHunterProvider.isSilentHunter(player) && level.random.nextInt(21) >= 5) {
+                level.addParticle(TMMParticles.POISON, pos.getX() + .5, pos.getY(), pos.getZ() + .5, 0, .05, 0);
+            }
+            var mushroom = tray.getSubstanceData(PlatterEffects.MUSHROOM);
+            if (mushroom != null && !PlatterEffects.expired(mushroom, level.getGameTime())
+                    && MushroomConstants.isKillerTeam(player) && level.random.nextInt(20) >= 17) {
+                level.addParticle(TMMParticles.POISON, pos.getX() + .5, pos.getY() + .1, pos.getZ() + .5, 0, .05, 0);
+            }
+        });
         EntityRendererRegistry.register(FengLiangEntities.PERFORMER_PUPPET, PerformerPuppetRenderer::new);
         EntityRendererRegistry.register(FengLiangEntities.GROWING_MUSHROOM, MushroomRenderer::new);
         EntityRendererRegistry.register(FengLiangEntities.SPORE_BOMB, SporeBombRenderer::new);
@@ -58,6 +103,22 @@ public final class FengLiangClient implements ClientModInitializer {
                 (payload, context) -> context.client().execute(
                         () -> PerformerClientState.accept(payload)));
         PerformerHud.register();
+        PerformerPlayerWidget.registerPanel();
+        io.wifi.starrailexpress.contract.client.PlayerPoseRenderRegistry.BEFORE_SETUP.register((model, entity, walk, speed, age, yaw, pitch) -> {
+            if (entity instanceof com.fengliang.PerformerPuppetEntity puppet) model.riding = puppet.isReplaySitting();
+        });
+        PlayerActionRules.registerFriction((player, value) -> player instanceof net.minecraft.client.player.LocalPlayer local
+                && RollerSkaterClient.isLocalActive(local) ? RollerSkaterProvider.GLIDE_FRICTION : value);
+        CameraEffects.register(new CameraEffects.Effect() {
+            @Override public double fov(float partialTick, double current) {
+                return current * CowardClientEffects.getFovPulseMultiplier(partialTick);
+            }
+            @Override public CameraEffects.Offset firstPerson(Entity entity) {
+                var offset = CowardClientEffects.getCameraOffset(entity);
+                return offset.isZero() ? CameraEffects.Offset.ZERO
+                        : new CameraEffects.Offset(offset.yawDegrees(), offset.pitchDegrees(), offset.positionOffset());
+            }
+        });
         PerformerInstinctColor.register();
         CleanerInstinctColor.register();
         MushroomGrowerInstinctColor.register();

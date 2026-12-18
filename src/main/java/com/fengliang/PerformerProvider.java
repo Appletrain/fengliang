@@ -33,7 +33,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 表演者（英文 ID {@code noellesroles:performer}）。
+ * 表演者（英文 ID {@code fengliang:performer}）。
  */
 public final class PerformerProvider {
 

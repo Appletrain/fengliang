@@ -17,7 +17,7 @@ import net.minecraft.world.level.Level;
  * <p><b>不能直接右键饮用</b>：必须手持它对着食物拼盘（{@code food_platter}）
  * 或饮料托盘（{@code drink_tray}）右键，把试剂下到盘中的食物/饮料上；
  * 之后第一个拿走并进食/饮用的人会获得镇静效果。具体交互见
- * {@link SedativePlacer}，进食结算见 {@code SedativeFoodMixin}。
+ * {@link PlatterEffects}。
  *
  * <p>镇静效果本身已落地：{@code SedativePlayerComponent} 施加上游的
  * {@code ModEffects.MOOD_DRAIN_IMMUNITY} 药水效果（20 秒免疫心情掉落），
@@ -46,7 +46,7 @@ public final class SedativeItem extends Item {
         return InteractionResultHolder.pass(player.getItemInHand(hand));
     }
 
-    /** 对方块右键交给 {@link SedativePlacer} 的 UseBlockCallback 统一处理。 */
+    /** 对方块右键由 {@link PlatterEffects} 在餐盘交互时统一处理。 */
     @Override
     public InteractionResult useOn(UseOnContext context) {
         return InteractionResult.PASS;

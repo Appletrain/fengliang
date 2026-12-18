@@ -1,5 +1,6 @@
 {
-  "required": false,
+  "required": true,
+  "plugin": "com.fengliang.compat.ReplayVoiceChatMixinPlugin",
   "minVersion": "0.8",
   "package": "com.fengliang.mixin_compat.replayvoicechat",
   "compatibilityLevel": "JAVA_21",
@@ -7,6 +8,6 @@
     "ReplayVoiceGameModeMixin"
   ],
   "injectors": {
-    "defaultRequire": 0
+    "defaultRequire": 1
   }
 }

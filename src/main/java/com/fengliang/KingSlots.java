@@ -1,67 +1,26 @@
-package com.fengliang.mixin;
+package com.fengliang;
 
-import com.fengliang.KingProvider;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.api.TMMRoles;
-import io.wifi.starrailexpress.game.modes.SREMurderGameMode;
 import io.wifi.starrailexpress.game.utils.RoleInstance;
 import org.agmas.harpymodloader.Harpymodloader;
-import org.agmas.harpymodloader.modded_murder.RoleAssignmentPool;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Unique;
-import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
-
 import java.util.List;
 
-/**
- * 保证 King「不占用警长位置」：
- * <ul>
- *   <li>仅在 {@code allowCompanion == true} 的顶层分配执行，避免递归重试重复改写；</li>
- *   <li>计入 {@code FORCED_MODDED_ROLE_FLIP} 中的强制角色数量；</li>
- *   <li>两轮替换：优先替换原版普通平民 {@link TMMRoles#CIVILIAN}，不足时再回退至其他无特殊阵营的平民。</li>
- * </ul>
- */
-@Mixin(SREMurderGameMode.class)
-public abstract class SREMurderGameModeKingSlotMixin {
-
-    @Unique
+final class KingSlots {
+    private KingSlots() {}
     private static final Logger FENGLIANG_LOGGER = LoggerFactory.getLogger("fengliang-kingslot");
 
-    @Inject(
-            method = "getAllRoles(IIIIILorg/agmas/harpymodloader/modded_murder/RoleAssignmentPool;"
-                    + "Lorg/agmas/harpymodloader/modded_murder/RoleAssignmentPool;"
-                    + "Lorg/agmas/harpymodloader/modded_murder/RoleAssignmentPool;"
-                    + "Lorg/agmas/harpymodloader/modded_murder/RoleAssignmentPool;ZI)Ljava/util/List;",
-            at = @At("RETURN"))
-    private static void fengliang$kingDoesNotOccupyVigilanteSlot(
-            int killerCount,
-            int vigilanteCount,
-            int neutralCount,
-            int playerCount,
-            int forcedCount,
-            RoleAssignmentPool killerPool,
-            RoleAssignmentPool neutralPool,
-            RoleAssignmentPool vigilantePool,
-            RoleAssignmentPool civilianPool,
-            boolean allowCompanion,
-            int retryLimit,
-            CallbackInfoReturnable<List<RoleInstance>> cir) {
-        if (!allowCompanion) {
-            return;
-        }
+    static void adjust(List<RoleInstance> roles) {
         try {
-            fengliang$topUpVigilante(cir.getReturnValue());
+            topUpVigilante(roles);
         } catch (RuntimeException e) {
             FENGLIANG_LOGGER.warn("Failed to adjust King vigilante slot", e);
         }
     }
 
-    @Unique
-    private static void fengliang$topUpVigilante(List<RoleInstance> roles) {
+    private static void topUpVigilante(List<RoleInstance> roles) {
         if (roles == null || roles.isEmpty()) {
             return;
         }

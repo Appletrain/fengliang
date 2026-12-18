@@ -12,6 +12,11 @@ public final class WindChargeExplosionFlag {
     private WindChargeExplosionFlag() {
     }
 
+    /** Wind charges may reduce a player's health to one, but cannot finish them. */
+    static float limitDamage(float health, float amount) {
+        return amount <= 0f ? amount : Math.max(0f, Math.min(amount, health - 1f));
+    }
+
     public static boolean isActive() {
         Integer depth = DEPTH.get();
         return depth != null && depth > 0;

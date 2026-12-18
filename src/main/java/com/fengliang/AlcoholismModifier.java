@@ -30,7 +30,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class AlcoholismModifier {
 
     public static final ResourceLocation ID =
-            ResourceLocation.fromNamespaceAndPath("noellesroles", "alcoholism");
+            ResourceLocation.fromNamespaceAndPath(FengLiangMod.MOD_ID, "alcoholism");
 
     public static final SREModifier ALCOHOLISM = HMLModifiers.registerModifier(new SREModifier(
             ID,

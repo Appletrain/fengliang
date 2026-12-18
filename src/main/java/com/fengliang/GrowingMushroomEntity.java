@@ -24,14 +24,36 @@ import org.jetbrains.annotations.Nullable;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 /**
  * 蘑菇孢子种出来的「成长中的蘑菇」（纯公共实体，零客户端包导入）。
  *
- * <p>养菇人直觉描边已迁移至客户端专属 Mixin {@code GrowingMushroomOutlineMixin}，
- * 避免专用服类加载/扫描阶段触发 {@code NoClassDefFoundError}。
+ * <p>描边判定由客户端入口注册，专用服和集成服的逻辑服务端都只读原版状态。
  */
 public class GrowingMushroomEntity extends Entity {
+
+    private static Predicate<GrowingMushroomEntity> clientOutline = mushroom -> false;
+    private static int clientOutlineColor;
+
+    public static void registerClientOutline(Predicate<GrowingMushroomEntity> predicate, int color) {
+        clientOutline = predicate;
+        clientOutlineColor = color;
+    }
+
+    private boolean hasClientOutline() {
+        return level().isClientSide && clientOutline.test(this);
+    }
+
+    @Override
+    public boolean isCurrentlyGlowing() {
+        return hasClientOutline() || super.isCurrentlyGlowing();
+    }
+
+    @Override
+    public int getTeamColor() {
+        return hasClientOutline() ? clientOutlineColor : super.getTeamColor();
+    }
 
     private static final EntityDataAccessor<Integer> DATA_STAGE =
             SynchedEntityData.defineId(GrowingMushroomEntity.class, EntityDataSerializers.INT);

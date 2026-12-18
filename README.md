@@ -34,11 +34,11 @@
 - 全局随机词条 **酗酒（Alcoholism）**、**健忘症（Amnesia）**、**雨爱（Yuai）**
 - 物品 **冰淇淋（ice_cream）**、**栓绳（cotton_lead）**、**镇静试剂（fengliang:sedative）**
 
-十二个角色共用一个 `FengLiangProvider` 角色入口、一个注册事务、一个客户端 provider；词条和本模组物品由 `FengLiangMod` 注册。模组 ID 固定为 `noellesroles`。
+十二个角色共用一个 `FengLiangProvider` 角色入口、一个注册事务、一个客户端 provider；词条和本模组物品由 `FengLiangMod` 注册。模组 ID 为 `fengliang`。
 
 > 表演者 / 胆小鬼由「胆小鬼与魔术师源码」按 **移植路线 B** 重写进 SRE 环境；
-> 所有新增类均在 `com.fengliang.*`，组件 ID 用 `noellesroles:performer` /
-> `noellesroles:coward` / `noellesroles:sedative`，**不修改上游任何文件**。
+> 所有新增类均在 `com.fengliang.*`，组件 ID 用 `fengliang:performer` /
+> `fengliang:coward` / `fengliang:sedative`，**不修改上游任何文件**。
 > 两角色的游戏内描述已按最终文案落在 `lang/zh_cn.json`，本 README「角色描述」一节即其原文。
 
 ---
@@ -53,7 +53,7 @@
 ### 修女 / Nun
 
 ```text
-noellesroles:nun
+fengliang:nun
 
 平民阵营
 你是修女，用祈祷替别人挡住这座列车里的阴影。
@@ -74,7 +74,7 @@ noellesroles:nun
 ### King
 
 ```text
-noellesroles:king
+fengliang:king
 
 你是警长阵营的 King，不占用警长栏位；有你出现的对局，警长总数比杀手多 1，与好人一同胜利。
 初始拥有 1 把假枪，商店可购买假枪（50 金币）。
@@ -87,7 +87,7 @@ noellesroles:king
 ### 冰淇莉 / Ice Cream Li
 
 ```text
-noellesroles:ice_cream_li
+fengliang:ice_cream_li
 
 icecreammmmmm！
 你每次购买冰淇淋时会半径为四格之内的所有人都获得一个冰淇淋
@@ -117,7 +117,7 @@ icecreammmmmm！
 ### 棉花管理员 / Cotton Administrator
 
 ```text
-noellesroles:cotton_admin
+fengliang:cotton_admin
 
 你可以在商店用150金币购买栓绳，栓绳无限耐久，只可以左键攻击玩家，无其他效果。
 被攻击的玩家按照概率获得以下一项
@@ -139,7 +139,7 @@ noellesroles:cotton_admin
 ### 棉花搬运工 / Cotton Carrier
 
 ```text
-noellesroles:cotton_carrier
+fengliang:cotton_carrier
 
 平民阵营
 每次受到伤害，获得速度 I 持续 10 秒；若已有速度则提升一级（速度 I → II → III → IV → V），最高速度 V，每次获得都会刷新 10 秒持续时间。吃下熟鸡肉或西瓜片同样按此规则叠加速度。
@@ -156,7 +156,7 @@ noellesroles:cotton_carrier
 ### 静默猎手 / Silent Hunter
 
 ```text
-noellesroles:silent_hunter
+fengliang:silent_hunter
 静默猎手
 警长阵营
 
@@ -177,7 +177,7 @@ noellesroles:silent_hunter
 ### 更好的 Dream / Better Dream
 
 ```text
-noellesroles:better_dream
+fengliang:better_dream
 
 杀手阵营
 【特性】在所有人眼中玩家默认都有20滴血，只有你的 Dream 武器（铁斧、钻石剑、重锤）能扣除这份血量；受伤时血量才会显示（准星指向受伤玩家可见血条），脱战30秒后缓慢恢复。血量归零的玩家死亡。
@@ -213,7 +213,7 @@ noellesroles:better_dream
 ### 表演者 / Performer
 
 ```text
-noellesroles:performer
+fengliang:performer
 
 杀手阵营
 【皮套皮肤选择】：背包里面选择你所想要的该皮套所对应的皮肤，它将会在播放皮套后展现(播放皮套中途背包切换皮肤不会影响播放皮套皮肤的改变)。
@@ -225,7 +225,7 @@ noellesroles:performer
 ### 胆小鬼 / Coward
 
 ```text
-noellesroles:coward
+fengliang:coward
 
 平民阵营
 【恐惧感知】：胆小鬼对持械玩家会产生恐惧感知，当处于该类玩家范围内的时候，胆小鬼会有恐惧效果，此时fov视角抽动，并且自己持械后手枪会晃动，造成一定的命中困难，同时掉san幅度加快（最快为原来的2倍）。相反如果未持械玩家在身边的时候，则会抵消恐惧效果并且还可以减少胆小鬼的掉san幅度（最慢为原来的0.5倍）
@@ -237,7 +237,7 @@ noellesroles:coward
 ### 清洁工 / Cleaner
 
 ```text
-noellesroles:corpse_cleaner
+fengliang:corpse_cleaner
 
 杀手中立阵营
 阵营判定（2026-12-09 修正）：角色定义改为 `.neutral().neutralForKiller()`，与上游秃鹫（Vulture）完全一致——结算时归入中立列、左上角使用秃鹫同款图标，胜负仍按杀手阵营结算（`winWithKiller`）。
@@ -254,7 +254,7 @@ noellesroles:corpse_cleaner
 ### 旱冰运动员 / Roller Skater
 
 ```text
-noellesroles:roller_skater
+fengliang:roller_skater
 
 平民阵营
 作为一名旱冰运动的爱好者，你的旱冰鞋几乎和你融为了一体，你走在哪都不会脱掉你的旱冰鞋。常年的旱冰滑行也让你练就了熟练的特技技巧。
@@ -267,7 +267,7 @@ noellesroles:roller_skater
 ### 养菇人 / Mushroom Grower
 
 ```text
-noellesroles:mushroom_grower
+fengliang:mushroom_grower
 
 杀手中立阵营
 阵营判定（2026-12-09 修正）：角色定义改为 `.neutral().neutralForKiller()`，与上游秃鹫（Vulture）完全一致——结算时归入中立列、左上角使用秃鹫同款图标，胜负仍按杀手阵营结算（`winWithKiller`）。
@@ -291,7 +291,7 @@ noellesroles:mushroom_grower
 
 ## 角色信息
 
-- 角色 ID：`noellesroles:nun`；技能 ID：`noellesroles:nun_pray`
+- 角色 ID：`fengliang:nun`；技能 ID：`fengliang:nun_pray`
 - 阵营：平民（`innocent()`），与普通平民一同胜利
 - 职业色：`0xFF36E51B`；心情 `MoodType.REAL`；体力上限正常（`maxSprintTime(200)`）；不可见对局时间
 - 占位：`occupiedRoleCount = 1`（占 1 个平民位）
@@ -330,7 +330,7 @@ noellesroles:mushroom_grower
 
 ## 角色信息
 
-- 角色 ID：`noellesroles:king`
+- 角色 ID：`fengliang:king`
 - 阵营：警长阵营（`innocent` + `vigilanteTeam = true`）——从 Vigilante 池刷新
 - 职业色：`0xFFD700`（金）；心情 `REAL`；体力上限正常（`maxSprintTime(200)`）；不可见对局时间；可拾取左轮（`canPickUpRevolver`）
 - `occupiedRoleCount = 0`：不占用警长栏位。上游 `SREMurderGameMode.getAllRoles` 会统计 `occupiedRoleCount <= 0` 的已抽警长并额外补抽，因此有 King 的对局警长总数 = 杀手数 + 1（两者基础配额都是 `玩家数 / 6`）
@@ -357,7 +357,7 @@ noellesroles:mushroom_grower
 
 ## 角色信息
 
-- 角色 ID：`noellesroles:ice_cream_li`
+- 角色 ID：`fengliang:ice_cream_li`
 - 中文名：`冰淇莉`
 - 英文名：`ice_cream_li`
 - 阵营：平民，与普通平民一同胜利
@@ -365,7 +365,7 @@ noellesroles:mushroom_grower
 - 正常体力（`maxSprintTime(200)`）、正常心情（`MoodType.REAL`）、可看见金币（`canSeeCoin`）、占 1 个平民位（`occupiedRoleCount = 1`）
 - 无主动技能
 - 出生：最大 1，**80% 概率**（`enableChance=8000`），无人数上下限
-- 专属商店：`noellesroles:ice_cream`，175 金币
+- 专属商店：`fengliang:ice_cream`，175 金币
 
 ## 商店购买
 
@@ -376,7 +376,7 @@ noellesroles:mushroom_grower
 
 ## 吃下冰淇淋：随机 1 个药水效果
 
-任何玩家吃下 `noellesroles:ice_cream` 后，从以下 11 个效果中**随机获得 1 个**，并显示 `你获得了xxx效果`：
+任何玩家吃下 `fengliang:ice_cream` 后，从以下 11 个效果中**随机获得 1 个**，并显示 `你获得了xxx效果`：
 
 | 效果 | 中文名 | 持续时间 |
 |---|---|---:|
@@ -418,14 +418,14 @@ noellesroles:mushroom_grower
 
 # 棉花管理员（cotton_admin）
 
-- 角色 ID：`noellesroles:cotton_admin`
+- 角色 ID：`fengliang:cotton_admin`
 - 中文名：`棉花管理员`
 - 英文名：`Cotton Administrator`
 - 阵营：平民
 - 正常体力（`maxSprintTime(200)`）、正常心情；可看见金币；占 1 个平民位；无主动技能
 - 颜色：棉花白 `0xFFFFFFFF`
 - 出生：最大 1 / 80% / 无人数门槛
-- 专属商店：`noellesroles:cotton_lead`（栓绳），150 金币
+- 专属商店：`fengliang:cotton_lead`（栓绳），150 金币
 
 ## 栓绳
 
@@ -457,7 +457,7 @@ noellesroles:mushroom_grower
 
 ## 角色信息
 
-- 角色 ID：`noellesroles:silent_hunter`
+- 角色 ID：`fengliang:silent_hunter`
 - 中文名：`静默猎手`
 - 英文名：`Silent Hunter`
 - 阵营：警长阵营
@@ -540,7 +540,7 @@ noellesroles:mushroom_grower
 
 # 更好的 Dream（better_dream）
 
-- 角色 ID：`noellesroles:better_dream`
+- 角色 ID：`fengliang:better_dream`
 - 阵营：杀手阵营（`killer()`）
 - 职业色：`0x00A86B`（`new Color(0,168,107)`）；心情 `MoodType.FAKE`（假心情）；**无限体力**（`maxSprintTime = Integer.MAX_VALUE`）；**可见对局时间**；可使用直觉与夜视；可看见杀手同伙
 - 刷新：沿用上游 `ModRoles.DREAM` 的默认值（`enableChance = -1` 不设概率上限、最大 1），**已从彩蛋角色改为正常杀手池刷新**（用 `NormalRole` 而非 `EggRole`，不受服务端“彩蛋开关”影响）
@@ -601,7 +601,7 @@ noellesroles:mushroom_grower
 
 # 词条：酗酒（Alcoholism）
 
-- 词条 ID：`noellesroles:alcoholism`
+- 词条 ID：`fengliang:alcoholism`
 - 颜色：纯白 `0xFFFFFF`
 - 全局随机：30% 概率进入候选，最大 1，最低 6 人，不隐藏，无地图限制
 - 所有玩家可获得，无排除、无互斥
@@ -618,7 +618,7 @@ noellesroles:mushroom_grower
 
 # 词条：健忘症（Amnesia）
 
-- 词条 ID：`noellesroles:amnesia`
+- 词条 ID：`fengliang:amnesia`
 - 颜色：灰色 `0xFF9E9E9E`
 - 全局随机：30% 概率进入候选，最大 1，最低 6 人，不隐藏，无地图限制
 - 所有玩家可获得，无排除、无互斥
@@ -636,7 +636,7 @@ noellesroles:mushroom_grower
 
 # 词条：雨爱（Yuai）
 
-- 词条 ID：`noellesroles:yuai`
+- 词条 ID：`fengliang:yuai`
 - 颜色：雨蓝 `0xFF4A7DBF`
 - **默认隐藏**（`inner.hidden`），触发后才对持有者本人永久可见（其他玩家、旁观者都看不到该词条）
 - 全局随机：15% 概率进入候选，最大 1 人，**不限制最少人数**
@@ -661,7 +661,7 @@ noellesroles:mushroom_grower
 
 # 物品：冰淇淋（ice_cream）
 
-- 物品 ID：`noellesroles:ice_cream`
+- 物品 ID：`fengliang:ice_cream`
 - 中文名：`冰淇淋`
 - 英文名：`ice_cream`
 - 堆叠：4
@@ -673,10 +673,10 @@ noellesroles:mushroom_grower
 - 不可合成：无配方
 - 获取：`/give`、创造模式食物栏、冰淇莉商店
 - 无描述 / tooltip
-- 贴图：16×16 RGBA，`assets/noellesroles/textures/item/ice_cream.png`
-- 模型：`assets/noellesroles/models/item/ice_cream.json`
-- 语言键：`item.noellesroles.ice_cream`
-- 后续角色可直接引用 `noellesroles:ice_cream`
+- 贴图：16×16 RGBA，`assets/fengliang/textures/item/ice_cream.png`
+- 模型：`assets/fengliang/models/item/ice_cream.json`
+- 语言键：`item.fengliang.ice_cream`
+- 后续角色可直接引用 `fengliang:ice_cream`
 
 ---
 
@@ -724,25 +724,12 @@ noellesroles:mushroom_grower
 ## 依赖
 
 - Minecraft 1.21.1 / Fabric Loader ≥ 0.18.2 / Java 21 / Fabric API
-- `habitrain_core` ≥ 2.0.26（与上游 `habitrain-core` README「接入依赖」给出的附属模组声明一致；本仓 `libs/` 仍为 2.0.25，按该版本 API 编译，实际安装 2.0.39 已验证可加载）
-- `star_rail_express` ~4.3.0（同上，上游声明原文；4.4.0 / 5.0.0 不在范围内，换新版需另出 jar）
-- 本地构建优先使用 `libs/` 内的 JAR（Scheme A）：`sre_local_version=4.3.0` / `core_local_version=2.0.25`；缺失时回退 Maven 的 `sre_version=5.0.0` / `core_version=2.1.2`。**当前代码按本地 4.3.0 / 2.0.25 的 API 编写**，未升级基线前不要删这两个 JAR。
-- 词条与角色都注册进 SRE / harpy 的既有系统（`SREModifier`、habitrain v2 `RoleDefinition`），不需要额外的第三方依赖。
+- SRE 5.0.0、Habitrain Core 2.1.2。默认从 Maven Local 或 GitHub Packages 解析，本仓 `libs/` 可覆盖。
+- `replayvoicechat` 为客户端可选集成，只在已安装时应用兼容 Mixin。
 
 ## 构建
 
-```powershell
-$env:JAVA_HOME = 'G:\Git\JAVA21'
-.\gradlew.bat build --no-daemon
-```
-
-如果 wrapper 的 Gradle 9.6.1 下载失败，可使用本机缓存的 Gradle 9.5.0：
-
-```powershell
-& 'C:\Users\Administrator\.gradle\wrapper\dists\gradle-9.5.0-bin\estug5qhtw5xqrldjyqnn9yr5\gradle-9.5.0\bin\gradle.bat' build --no-daemon
-```
-
-产物：`build/libs/fengliang-1.0.0.jar`，并复制为根目录的 `fengliang.jar`。
+在工作区先发布上游 Maven 包，随后在 `mods/fengliang` 执行 `./gradlew build --no-daemon`（Windows 用 `.\gradlew.bat build --no-daemon`）。产物 `build/libs/fengliang-1.1.0.jar` 自动归集到工作区 `dist/`。
 
 ## 安全与风险审计（2026-12-10）
 
@@ -784,11 +771,11 @@ $env:JAVA_HOME = 'G:\Git\JAVA21'
 
 - 已完成：Gradle `clean build` 成功，jar 打包/重映射成功。
 - 未执行：Minecraft 客户端/专用服实机验证。
-- 如果 Fabric 报 mod id `noellesroles` 冲突，或 Core 拒绝 `noellesroles:*` 注册，按约定立即停工并反馈错误，不自行回退方案。
+- Phase 0 更名版本须与提供 `noellesroles` 的 SRE 同批部署和回退，客户端、服务端都要更新。
 
 ## 说明
 
-- `fabric.mod.json` 的 mod id 按服务器要求使用 `noellesroles`；语言/资源放在 `assets/fengliang`，避免覆盖上游 `assets/noellesroles`。
+- `fabric.mod.json` 中 `starrailexpress:legacy_spawn_ids` 列出旧的 12 个角色和 3 个词条 ID。Core 注册角色别名，SRE 读取旧刷新配置时迁移已声明的键。同时存在新旧值时优先保留新值。上游的花环、假左轮和原版 Dream 仍由 `noellesroles` 提供。
 - 修女**已不再平分金币**（原 `SREPlayerShopComponent` 平分 mixin 与 `SREMurderGameModeMixin` 的两个 `@Redirect` 均已删除）；现在只有任务金币转移：`RoleMethodDispatcherMixin` 在任务结算处回退修女本次入账，并给被祷告者 50 金币。
 - 心情保护分两条路径拦截：`MoodDrainMixin` 压 `ModEffects.getMoodDrainMultiplier`（自然衰减），`SREPlayerMoodComponentMixin` 拦 `addMood` 负向增量与 `setMood` 的降低。
 - 客户端硬校验：客户端必须安装本模组。本模组自己注册的按键只有 1 个（`TOGGLE_DEATH_CHANNEL`，**默认未绑定**，需玩家自行设置）；所有角色技能键都复用上游技能键与核心 Y 键。

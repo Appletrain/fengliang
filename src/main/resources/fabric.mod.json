@@ -1,6 +1,7 @@
 {
   "schemaVersion": 1,
-  "id": "noellesroles",
+  "id": "fengliang",
+  "accessWidener": "fengliang.accesswidener",
   "version": "${version}",
   "name": "FengLiang Roles",
   "description": "哈比列车角色与词条扩展：包含修女、King、冰淇莉、棉花管理员、棉花搬运工、静默猎手、更好的 Dream、表演者、胆小鬼、清洁工、旱冰运动员、养菇人 12 个职业，酗酒/健忘症/雨爱 3 个词条，以及死亡语音频道开关。",
@@ -30,10 +31,31 @@
     ]
   },
   "custom": {
+    "starrailexpress:legacy_spawn_ids": {
+      "roles": [
+        "noellesroles:nun",
+        "noellesroles:king",
+        "noellesroles:ice_cream_li",
+        "noellesroles:cotton_admin",
+        "noellesroles:cotton_carrier",
+        "noellesroles:silent_hunter",
+        "noellesroles:better_dream",
+        "noellesroles:performer",
+        "noellesroles:coward",
+        "noellesroles:corpse_cleaner",
+        "noellesroles:roller_skater",
+        "noellesroles:mushroom_grower"
+      ],
+      "modifiers": [
+        "noellesroles:alcoholism",
+        "noellesroles:amnesia",
+        "noellesroles:yuai"
+      ]
+    },
     "cardinal-components": [
-      "noellesroles:performer",
-      "noellesroles:coward",
-      "noellesroles:sedative"
+      "fengliang:performer",
+      "fengliang:coward",
+      "fengliang:sedative"
     ]
   },
   "mixins": [
@@ -45,7 +67,7 @@
     "minecraft": "~1.21.1",
     "java": ">=21",
     "fabric-api": "*",
-    "habitrain_core": ">=2.0.26",
-    "starrailexpress": ">=5.0.0"
+    "habitrain_core": ">=2.2.0",
+    "starrailexpress": ">=5.1.0"
   }
 }

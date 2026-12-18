@@ -1,6 +1,6 @@
 {
   "parent": "minecraft:item/generated",
   "textures": {
-    "layer0": "noellesroles:item/ice_cream"
+    "layer0": "fengliang:item/ice_cream"
   }
 }

@@ -25,7 +25,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class AmnesiaModifier {
 
     public static final ResourceLocation ID =
-            ResourceLocation.fromNamespaceAndPath("noellesroles", "amnesia");
+            ResourceLocation.fromNamespaceAndPath(FengLiangMod.MOD_ID, "amnesia");
 
     public static final SREModifier AMNESIA = HMLModifiers.registerModifier(new SREModifier(
             ID,

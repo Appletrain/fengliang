@@ -80,13 +80,53 @@ class FengLiangRegressionTest {
             assertTrue(zh.has("info.screen.roleid." + rolePath + ".simple"),
                     "缺少 info.screen.roleid." + rolePath + ".simple");
         }
-        assertTrue(zh.has("death_reason.noellesroles.cotton_carrier"));
+        assertTrue(zh.has("death_reason.fengliang.cotton_carrier"));
+    }
+
+    @Test
+    void namespaceMigrationCoversSpawnConfigComponentsAndModels() throws IOException {
+        JsonObject mod = readJsonResource("/fabric.mod.json");
+        assertEquals("fengliang", mod.get("id").getAsString());
+        var custom = mod.getAsJsonObject("custom");
+        var aliases = custom.getAsJsonObject("starrailexpress:legacy_spawn_ids");
+        assertEquals(ALL_ROLE_PATHS.stream().map(path -> "noellesroles:" + path).toList(),
+                aliases.getAsJsonArray("roles").asList().stream().map(JsonElement::getAsString).toList());
+        assertEquals(List.of("noellesroles:alcoholism", "noellesroles:amnesia", "noellesroles:yuai"),
+                aliases.getAsJsonArray("modifiers").asList().stream().map(JsonElement::getAsString).toList());
+        assertEquals(List.of("fengliang:performer", "fengliang:coward", "fengliang:sedative"),
+                custom.getAsJsonArray("cardinal-components").asList().stream().map(JsonElement::getAsString).toList());
+        var model = readJsonResource("/assets/fengliang/models/item/ice_cream.json");
+        assertEquals("fengliang:item/ice_cream", model.getAsJsonObject("textures").get("layer0").getAsString());
+        assertNotNull(getClass().getResource("/assets/fengliang/textures/item/ice_cream.png"));
+        assertNotNull(getClass().getResource("/assets/fengliang/models/item/cotton_lead.json"));
+    }
+
+    @Test
+    void nestedWindChargesPreserveOuterGuardAndNeverDealLethalDamage() {
+        assertFalse(WindChargeExplosionFlag.isActive());
+        WindChargeExplosionFlag.push();
+        try {
+            WindChargeExplosionFlag.push();
+            try {
+                assertEquals(9f, WindChargeExplosionFlag.limitDamage(10f, 12f));
+                assertEquals(0f, WindChargeExplosionFlag.limitDamage(0.5f, 1f));
+                assertEquals(3f, WindChargeExplosionFlag.limitDamage(10f, 3f));
+            } finally {
+                WindChargeExplosionFlag.pop();
+            }
+            assertTrue(WindChargeExplosionFlag.isActive());
+        } finally {
+            WindChargeExplosionFlag.pop();
+        }
+        assertFalse(WindChargeExplosionFlag.isActive());
     }
 
     @Test
     void mixinPackagesAreDisjointAndAllClassesExist() throws IOException {
         JsonObject mainMixins = readJsonResource("/fengliang.mixins.json");
         JsonObject replayMixins = readJsonResource("/fengliang.replayvoicechat.mixins.json");
+        assertEquals(1, replayMixins.getAsJsonObject("injectors").get("defaultRequire").getAsInt());
+        assertNotNull(getClass().getResource("/" + replayMixins.get("plugin").getAsString().replace('.', '/') + ".class"));
 
         String pkg1 = mainMixins.get("package").getAsString();
         String pkg2 = replayMixins.get("package").getAsString();
@@ -155,19 +195,14 @@ class FengLiangRegressionTest {
         assertFalse(KingProvider.isDuplicateDeathTick(100L, 103L));
 
         // 4. 旱冰运动员同 tick 推力跳过与右下角 HUD 抬升
-        //    抬升量由运行环境决定：SRE 5.0.0 为 34（20 + 34 = 54），4.3.0 无该字段时退回 20。
         assertTrue(RollerSkaterProvider.shouldSkipSameTickPush(50, 50));
         assertFalse(RollerSkaterProvider.shouldSkipSameTickPush(51, 50));
-        int expectedMargin = 20 + CoreCompat.bottomRightHudLift();
+        int expectedMargin = 54;
         assertEquals(expectedMargin, NunHud.BASE_BOTTOM_MARGIN);
         assertEquals(expectedMargin, PerformerHud.BOTTOM_MARGIN);
         assertEquals(expectedMargin, MushroomGrowerHud.BOTTOM_MARGIN);
         assertEquals(expectedMargin, RollerSkaterHud.BOTTOM_MARGIN);
         assertTrue(NunHud.computeBottomMargin(1, 0) > expectedMargin);
-        if (CoreCompat.bottomRightHudLift() > 0) {
-            // 5.0.0 环境：必须真的抬到 54px，不能悄悄退回 20px。
-            assertEquals(54, NunHud.BASE_BOTTOM_MARGIN);
-        }
     }
 
     @Test
