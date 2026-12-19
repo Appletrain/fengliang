@@ -7,7 +7,7 @@ import io.wifi.starrailexpress.client.gui.HudMoodRenderer;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.api.SRERole.MoodType;
 import net.minecraft.resources.ResourceLocation;
-import com.fengliang.RoleRuntimeFix;
+import com.fengliang.FengLiangMod;
 import com.fengliang.RollerSkaterProvider;
 import io.wifi.starrailexpress.cca.SREPlayerMoodComponent;
 import io.wifi.starrailexpress.content.block_entity.PlateTrayBlockEntity;
@@ -63,15 +63,35 @@ public final class FengLiangClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        ClientPlayNetworking.registerGlobalReceiver(
+                YuaiRevealS2CPayload.ID,
+                (payload, context) -> context.client().execute(YuaiClientReveal::reveal));
+        OnGameStartedClient.EVENT.register(YuaiClientReveal::reset);
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(() -> {
+            YuaiClientReveal.reset();
+            DEATH_CHANNEL_KEY_LATCH.reset();
+        }));
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (client.player == null) {
+                DEATH_CHANNEL_KEY_LATCH.reset();
+            } else if (DEATH_CHANNEL_KEY_LATCH.consumeRisingEdge(client, TOGGLE_DEATH_CHANNEL)) {
+                ClientPlayNetworking.send(new ToggleDeathChannelPayload());
+            }
+        });
+    }
+
+    static void registerRoleHooks() {
         HudMoodRenderer.registerAppearance(new HudMoodRenderer.Appearance() {
             @Override public MoodType type(SRERole role, MoodType original) {
-                if (!RoleRuntimeFix.isFengLiangRole(role.identifier())) return original;
+                if (!FengLiangMod.MOD_ID.equals(role.identifier().getNamespace())) return original;
                 if (RollerSkaterProvider.ID.equals(role.identifier())) return MoodType.REAL;
-                if (RoleRuntimeFix.wantsNeutralMood(role.identifier())) return MoodType.FAKE;
+                if (role.isNeutralForKiller()) return MoodType.FAKE;
                 return original == MoodType.FAKE ? original : MoodType.REAL;
             }
             @Override public int color(SRERole role, int original) {
-                return RoleRuntimeFix.wantsNeutralMood(role.identifier()) ? RoleRuntimeFix.NEUTRAL_MOOD_PINK : original;
+                if (!FengLiangMod.MOD_ID.equals(role.identifier().getNamespace())) return original;
+                if (role.isNeutralForKiller()) return role.getMoodColor();
+                return role.getMoodType() == MoodType.REAL ? 0xFF55FF55 : original;
             }
             @Override public ResourceLocation icon(SRERole role, ResourceLocation original) {
                 if (!RollerSkaterProvider.ID.equals(role.identifier()) || HudMoodRenderer.MOOD_DEPRESSIVE.equals(original)
@@ -123,10 +143,6 @@ public final class FengLiangClient implements ClientModInitializer {
         CleanerInstinctColor.register();
         MushroomGrowerInstinctColor.register();
 
-        ClientPlayNetworking.registerGlobalReceiver(
-                YuaiRevealS2CPayload.ID,
-                (payload, context) -> context.client().execute(YuaiClientReveal::reveal));
-        OnGameStartedClient.EVENT.register(YuaiClientReveal::reset);
         OnGameStartedClient.EVENT.register(RollerSkaterClient::resetCooldown);
         OnGameStartedClient.EVENT.register(MushroomClientState::reset);
         OnGameStartedClient.EVENT.register(PerformerClientState::clear);
@@ -140,10 +156,8 @@ public final class FengLiangClient implements ClientModInitializer {
             MushroomClientState.reset();
             RollerSkaterClient.resetCooldown();
             NunClientState.reset();
-            YuaiClientReveal.reset();
             abilityHeld = false;
             bodyHighlightTick = 0;
-            DEATH_CHANNEL_KEY_LATCH.reset();
         }));
 
         ClientPlayNetworking.registerGlobalReceiver(
@@ -185,12 +199,6 @@ public final class FengLiangClient implements ClientModInitializer {
                         : TrueFalseResult.PASS);
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            if (client.player == null) {
-                DEATH_CHANNEL_KEY_LATCH.reset();
-            } else if (DEATH_CHANNEL_KEY_LATCH.consumeRisingEdge(client, TOGGLE_DEATH_CHANNEL)) {
-                ClientPlayNetworking.send(new ToggleDeathChannelPayload());
-            }
-
             CowardClientEffects.tick(client);
             MushroomClientState.tick();
             RollerSkaterClient.tickClient();

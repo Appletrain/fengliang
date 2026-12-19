@@ -26,11 +26,12 @@ import java.util.regex.Pattern;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 自动化回归测试：覆盖语言键对齐、Mixin 包隔离、服务端纯类零客户端常量池泄漏与核心纯逻辑契约。
+ * 自动化回归测试：覆盖语言键对齐、角色组件绑定、服务端纯类零客户端常量池泄漏与核心纯逻辑契约。
  */
 class FengLiangRegressionTest {
 
@@ -122,19 +123,29 @@ class FengLiangRegressionTest {
     }
 
     @Test
-    void mixinPackagesAreDisjointAndAllClassesExist() throws IOException {
-        JsonObject mainMixins = readJsonResource("/fengliang.mixins.json");
-        JsonObject replayMixins = readJsonResource("/fengliang.replayvoicechat.mixins.json");
-        assertEquals(1, replayMixins.getAsJsonObject("injectors").get("defaultRequire").getAsInt());
-        assertNotNull(getClass().getResource("/" + replayMixins.get("plugin").getAsString().replace('.', '/') + ".class"));
+    void rolesSelectEngineHooksThroughComponents() throws IOException {
+        var manifest = readJsonResource("/fabric.mod.json");
+        assertFalse(manifest.has("mixins"));
+        var entrypoints = manifest.getAsJsonObject("entrypoints");
+        assertEquals(java.util.Set.of("sre:role_bootstrap", "sre:role_client_bootstrap"),
+                entrypoints.keySet().stream().filter(key -> key.contains("role"))
+                        .collect(java.util.stream.Collectors.toSet()));
+        assertEquals(1, entrypoints.getAsJsonArray("sre:role_bootstrap").size());
+        assertEquals(1, entrypoints.getAsJsonArray("sre:role_client_bootstrap").size());
+        assertNull(getClass().getResource("/fengliang.mixins.json"));
+        assertNull(getClass().getResource("/fengliang.replayvoicechat.mixins.json"));
 
-        String pkg1 = mainMixins.get("package").getAsString();
-        String pkg2 = replayMixins.get("package").getAsString();
-        assertFalse(pkg1.equals(pkg2) || pkg1.startsWith(pkg2 + ".") || pkg2.startsWith(pkg1 + "."),
-                "两个 Mixin 配置包路径不允许互相嵌套: " + pkg1 + " vs " + pkg2);
+        var audit = readJsonResource("/data/fengliang/sre_roles/performer.json")
+                .getAsJsonObject("components").getAsJsonObject("starrailexpress:interaction_audit");
+        assertTrue(audit.get("capture_accepted_item_use").getAsBoolean());
+        assertTrue(audit.get("ignore_fake_players").getAsBoolean());
+        assertEquals("fengliang:performer_record", audit.get("on_accepted_use_handler").getAsString());
 
-        verifyMixinEntriesExist(pkg1, mainMixins);
-        verifyMixinEntriesExist(pkg2, replayMixins);
+        var cooldown = readJsonResource("/data/fengliang/sre_roles/coward.json")
+                .getAsJsonObject("components").getAsJsonObject("starrailexpress:cooldown_rule")
+                .getAsJsonArray("modifiers").get(0).getAsJsonObject();
+        assertEquals("fengliang:all_guns", cooldown.get("item_tag").getAsString());
+        assertEquals(0.5, cooldown.get("multiplier").getAsDouble());
     }
 
     @Test
@@ -146,9 +157,7 @@ class FengLiangRegressionTest {
         try (var stream = Files.walk(classesRoot)) {
             for (Path classFile : stream.filter(p -> p.toString().endsWith(".class")).toList()) {
                 String rel = classesRoot.relativize(classFile).toString().replace('\\', '/');
-                if (rel.startsWith("com/fengliang/client/")
-                        || rel.startsWith("com/fengliang/mixin/client/")
-                        || rel.startsWith("com/fengliang/mixin_compat/replayvoicechat/")) {
+                if (rel.startsWith("com/fengliang/client/")) {
                     continue;
                 }
                 for (String utf : readClassUtf8Constants(classFile)) {
@@ -163,22 +172,13 @@ class FengLiangRegressionTest {
     }
 
     @Test
-    void verifyCooldownHealthEngineAndHudMath() {
-        // 1. 胆小鬼与镇静剂枪械冷却减半（0.5x，且二者不叠乘为 0.25x）
-        assertEquals(600, CowardGunCooldown.scaleTicks(600, false, false));
-        assertEquals(300, CowardGunCooldown.scaleTicks(600, true, false));
-        assertEquals(300, CowardGunCooldown.scaleTicks(600, false, true));
-        assertEquals(300, CowardGunCooldown.scaleTicks(600, true, true));
-        assertEquals(1, CowardGunCooldown.scaleTicks(1, true, true));
-
-        assertFalse(CowardGunCooldown.isExempt());
-        CowardGunCooldown.pushExempt();
-        CowardGunCooldown.pushExempt();
-        assertTrue(CowardGunCooldown.isExempt());
-        CowardGunCooldown.popExempt();
-        assertTrue(CowardGunCooldown.isExempt());
-        CowardGunCooldown.popExempt();
-        assertFalse(CowardGunCooldown.isExempt());
+    void verifyCooldownHealthEngineAndHudMath() throws IOException {
+        var items = readJsonResource("/data/fengliang/tags/item/all_guns.json")
+                .getAsJsonArray("values").asList().stream().filter(JsonElement::isJsonPrimitive)
+                .map(JsonElement::getAsString).toList();
+        assertTrue(items.containsAll(List.of("#starrailexpress:guns", "#starrailexpress:cooldown_guns",
+                "noellesroles:short_shotgun", "noellesroles:trapper_net_gun", "trainmurdermystery:sniper_rifle")));
+        assertEquals(0.5F, CowardConstants.SEDATIVE_GUN_COOLDOWN_FACTOR);
 
         // 2. 棉花管理员栓绳非致死钳制（最低 1.0 HP，且不因临时抬升回血）
         assertEquals(1.0F, CottonAdminProvider.clampNonLethalHealth(1.0F, 1.8F, true), 1.0E-5F);
@@ -288,19 +288,6 @@ class FengLiangRegressionTest {
             list.add(matcher.group());
         }
         return list;
-    }
-
-    private static void verifyMixinEntriesExist(String basePkg, JsonObject config) {
-        for (String section : List.of("mixins", "client")) {
-            if (!config.has(section)) {
-                continue;
-            }
-            for (JsonElement el : config.getAsJsonArray(section)) {
-                String relClass = "/" + (basePkg + "." + el.getAsString()).replace('.', '/') + ".class";
-                assertNotNull(FengLiangRegressionTest.class.getResource(relClass),
-                        "缺少编译后的 Mixin 类文件: " + relClass);
-            }
-        }
     }
 
     private static List<String> readClassUtf8Constants(Path classFile) throws IOException {

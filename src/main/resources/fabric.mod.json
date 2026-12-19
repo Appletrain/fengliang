@@ -17,10 +17,10 @@
     "client": [
       "com.fengliang.client.FengLiangClient"
     ],
-    "habitrain:role_extensions": [
+    "sre:role_bootstrap": [
       "com.fengliang.FengLiangProvider"
     ],
-    "habitrain:role_client_extensions": [
+    "sre:role_client_bootstrap": [
       "com.fengliang.client.NunClientProvider"
     ],
     "cardinal-components": [
@@ -58,10 +58,6 @@
       "fengliang:sedative"
     ]
   },
-  "mixins": [
-    "fengliang.mixins.json",
-    "fengliang.replayvoicechat.mixins.json"
-  ],
   "depends": {
     "fabricloader": ">=0.18.2",
     "minecraft": "~1.21.1",

@@ -1,0 +1,19 @@
+{
+  "faction": "starrailexpress:vigilante",
+  "spawn": {
+    "max_count": 1
+  },
+  "legacy_aliases": [
+    "noellesroles:king"
+  ],
+  "components": {
+    "starrailexpress:shop_catalog": {
+      "entries": [
+        {
+          "item": "noellesroles:fake_revolver",
+          "cost": 50
+        }
+      ]
+    }
+  }
+}

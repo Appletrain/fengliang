@@ -54,8 +54,6 @@ public final class CowardConstants {
     public static final float HEARTBEAT_MIN_VOLUME = 0.45F;
     public static final float HEARTBEAT_MAX_VOLUME = 1.0F;
 
-    /** 胆小鬼本职：所有枪冷却 = 正常冷却 × 0.5。 */
-    public static final float GUN_COOLDOWN_FACTOR = 0.5F;
     /** 非胆小鬼饮用镇静试剂时的枪冷却倍率（与胆小鬼本职互斥，不叠乘）。 */
     public static final float SEDATIVE_GUN_COOLDOWN_FACTOR = 0.5F;
 

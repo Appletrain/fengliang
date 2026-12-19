@@ -1,15 +1,15 @@
 package com.fengliang;
 
-import com.habitrain.core.api.role.v2.RoleExtensionRegistrar;
-import com.habitrain.core.api.role.v2.RoleKey;
-import com.habitrain.core.api.role.v2.definition.RoleCompatibilityProfile;
-import com.habitrain.core.api.role.v2.definition.RoleDefinition;
-import com.habitrain.core.api.role.v2.definition.RoleEconomyProfile;
-import com.habitrain.core.api.role.v2.definition.RoleFactionProfile;
-import com.habitrain.core.api.role.v2.definition.RoleInventoryProfile;
-import com.habitrain.core.api.role.v2.definition.RolePresentation;
-import com.habitrain.core.api.role.v2.definition.RoleSpawnProfile;
-import com.habitrain.core.api.role.v2.definition.RoleVisibilityProfile;
+import com.habitrain.core.api.role.v3.RoleBindings;
+import com.habitrain.core.api.role.v3.RoleKey;
+import com.habitrain.core.api.role.v3.definition.RoleCompatibilityProfile;
+import com.habitrain.core.api.role.v3.definition.RoleDefinition;
+import com.habitrain.core.api.role.v3.definition.RoleEconomyProfile;
+import com.habitrain.core.api.role.v3.definition.RoleFactionProfile;
+import com.habitrain.core.api.role.v3.definition.RoleInventoryProfile;
+import com.habitrain.core.api.role.v3.definition.RolePresentation;
+import com.habitrain.core.api.role.v3.definition.RoleSpawnProfile;
+import com.habitrain.core.api.role.v3.definition.RoleVisibilityProfile;
 import io.wifi.starrailexpress.api.SRERole.MoodType;
 import io.wifi.starrailexpress.cca.DynamicShopComponent;
 import io.wifi.starrailexpress.util.SREItemUtils;
@@ -33,7 +33,7 @@ public final class MushroomGrowerProvider {
     private MushroomGrowerProvider() {
     }
 
-    public static void register(RoleExtensionRegistrar registrar) {
+    public static void register(RoleBindings registrar) {
         RoleDefinition definition = RoleDefinition.builder(KEY)
                 .presentation(RolePresentation.builder()
                         .color(0xFF6B8E5A) // 菌绿：与杀手血红、中立浅粉区分
@@ -71,7 +71,7 @@ public final class MushroomGrowerProvider {
                 .maxSprintTime(200)
                 .build();
 
-        RoleRuntimeFix.track(registrar.add(definition));
+        registrar.bind(definition).setMoodColor(new java.awt.Color(0xFFC0CB));
     }
 
     /**

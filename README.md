@@ -17,7 +17,7 @@
 - 每次获准修改后，必须在本 README 记录改动内容；未经确认不得重新构建或替换 jar。
 - 如果发现之前的改动未获明确确认，应保留现状并先向用户报告，由用户决定是否回退；不得自行继续修改。
 
-基于 `habitrain_core` 角色扩展 API v2 的独立附属模组，目前包含：
+本模组接入 StarRailExpress 角色注册 API v3，提供下列角色、词条与物品。
 
 - 平民角色 **修女（Nun）**
 - 警长阵营（不占警长栏位）角色 **King**
@@ -34,7 +34,13 @@
 - 全局随机词条 **酗酒（Alcoholism）**、**健忘症（Amnesia）**、**雨爱（Yuai）**
 - 物品 **冰淇淋（ice_cream）**、**栓绳（cotton_lead）**、**镇静试剂（fengliang:sedative）**
 
-十二个角色共用一个 `FengLiangProvider` 角色入口、一个注册事务、一个客户端 provider；词条和本模组物品由 `FengLiangMod` 注册。模组 ID 为 `fengliang`。
+## 角色接入
+
+服务端从 `data/fengliang/sre_roles/` 读取 12 份角色定义，客户端从 `assets/fengliang/sre_roles/` 读取同名展示资源。`FengLiangProvider` 通过 `sre:role_bootstrap` 绑定行为，`NunClientProvider` 通过 `sre:role_client_bootstrap` 开启回放语音策略。`FengLiangMod` 仍负责物品与词条初始化。
+
+- `performer.json` 选择 `fengliang:performer_record`。引擎只在录制期间复制使用前的物品栈，待服务端接受后交给表演者，并跳过代理玩家。
+- `coward.json` 与镇静剂共用 `fengliang:all_guns` 标签。镇静剂通过 `RoleActionContext.addTemporaryCooldownModifier` 读取实时状态，角色倍率优先，两者不会叠乘。
+- 风弹由 `WindChargeHooks` 提供爆炸前后的回调。死亡语音频道与回放通过 `RoleVoiceService` 处理。模组无需声明 Mixin 或拓宽冷却字段。
 
 > 表演者 / 胆小鬼由「胆小鬼与魔术师源码」按 **移植路线 B** 重写进 SRE 环境；
 > 所有新增类均在 `com.fengliang.*`，组件 ID 用 `fengliang:performer` /
@@ -304,14 +310,14 @@ fengliang:mushroom_grower
 
 - 技能键（默认 G），需要目标：**同维度、水平距离 ≤4 格（`MAX_DISTANCE_SQR = 16`）、有视线、目标冒险模式且存活、不是自己、且未被别的修女祷告保护**
 - **没有持续时间上限**：祷告一直持续到下列四条终止路径之一
-  1. 修女完成下一个任务 → 本次任务的金币**不给修女**（`RoleMethodDispatcherMixin` 回退该次入账），改为给被祷告者 **50 金币**；
+  1. 修女完成下一个任务 → 本次任务的金币**不给修女**（`RoleRules.finishQuest` 回退该次入账），改为给被祷告者 **50 金币**；
   2. 修女死亡 → 被祷告者收到「你感觉心中空落落的」；击杀修女者基础 100 + 额外 50 = **150 金币**（仅限本身能靠击杀拿钱的职业）；
   3. 目标死亡或断线 → 静默结束（不发提示）；
   4. 修女失去角色 / 断线 / 对局结束 → 静默结束。
 - **不能主动取消**：祷告中再按技能键，`castPrayer` 在 `isPrayingNun` 处直接返回 false，不提示也不写冷却。
 - **冷却 30 秒（600 tick），从祷告结束时才开始计算**：技能定义里 `cooldownSeconds(0)`，冷却由 `endPrayer()` 手写 `setSkillCooldown` + `setCooldown`；路径 1、3 写冷却，路径 2、4 的死亡/失去角色不写。
 - **开局即冷却 30 秒**：角色分配（`onAssigned`）与正式开局（`onGameTrueStart`）各写一次 600 tick，准备阶段递减的读数会被补齐。
-- 目标保护：`MoodDrainMixin` 把目标的心情自然衰减倍率压到 0；`SREPlayerMoodComponentMixin` 拦负向 `addMood`、并禁止 `setMood` 低于当前值 —— 目标心情**只升不降**。
+- 目标保护：`RoleRules` 通过心情事件将自然衰减倍率设为 0，拦截负向 `addMood` 和低于当前值的 `setMood` —— 目标心情**只升不降**。
 - 目标持续恢复：每 20 tick（1 秒）`addMood(0.02F)` 并主动 `sync()`（0.02 高于上游 0.01 的同步阈值）。
 - 代价：祷告期间修女自己的 san 消耗 **×2**（`NUN_SAN_DRAIN_MULTIPLIER = 2.0F`；上游原值 0 仍为 0）。
 - 兜底：每 5 tick 巡检一次活跃祷告（`cleanupStalePrayers`），修女换角色 / 非冒险模式 / 对局已结束即解除保护并清 HUD，防止 `/changeRole` 绕过 `onLost`。
@@ -612,7 +618,7 @@ fengliang:mushroom_grower
 - 计数每局重置
 - 无 HUD
 
-实现方式：`FengLiangMod`（Fabric main）注册 `SREModifier`；`RoleMethodDispatcherMixin` 捕获 `quest == "drink"`，发放额外 20% 金币并施加缓慢 III。词条走 SRE 词条配置，不受 v2 角色门控管理。
+实现方式：`FengLiangMod`（Fabric main）注册 `SREModifier`；`RoleRules.finishQuest` 捕获 `quest == "drink"`，发放额外 20% 金币并施加缓慢 III。词条沿用 SRE 词条配置。
 
 ---
 
@@ -630,7 +636,7 @@ fengliang:mushroom_grower
 - 无 HUD
 - 描述：`你的任务90s轮换一次`
 
-实现方式：`FengLiangMod`（Fabric main）注册 `SREModifier`；`AmnesiaTaskRotationMixin` 在任务组件的 `serverTick` 中检查 `currentTaskAge`，达到 90 秒时清空当前任务并立即触发刷新；`generateTaskInternal` 的候选列表会排除刚被换下的任务类型。
+实现方式：`FengLiangMod`（Fabric main）注册 `SREModifier`；`SREPlayerTaskComponent.registerRotation` 注册的回调在任务组件的 `serverTick` 中检查 `currentTaskAge`，达到 90 秒时清空当前任务并立即触发刷新；`generateTaskInternal` 的候选列表会排除刚被换下的任务类型。
 
 ---
 
@@ -709,27 +715,29 @@ fengliang:mushroom_grower
 
 ## 对局内基础移速生效（上游覆盖补偿）
 
-- **背景**：上游 `star_rail_express-4.3.0.jar` 的 `PlayerEntityMixin` 用 `@ModifyReturnValue` 在 `Player#getSpeed()` 的 RETURN 处丢弃原版 `getAttributeValue(MOVEMENT_SPEED)`，改为固定 `0.07`（走路）/ `0.1`（冲刺）乘心情与药水系数。命中条件为 `!SRE.isLobby && !isSpectator() && !isCreative()`，即**生存 / 冒险模式**；创造 / 旁观 / 大厅不受影响。因此早期 `/attribute` 在冒险模式下只改变读数与 FOV，实际移动不变。
-- **实现**：`mixin/PlayerBaseSpeedMixin` 用 MixinExtras `@WrapMethod`（`postApply` 阶段包装整个方法，晚于所有 injector、不依赖 priority）包住 `Player#getSpeed()`，把 `base / 0.1` 作为倍率叠回上游结果：`0.1` 为基准（上游原样）、`0.2` → ×2、`0.05` → ×0.5，倍率 clamp 到 `0.05～8`。上游的心情、速度 / 缓慢药水与冲刺体系完整保留。
+- `RoleRules` 通过 `WorldInteractionRules.registerSpeed` 把 `base / 0.1` 作为倍率叠回引擎计算的移速。`0.1` 为基准，`0.2` 对应两倍，`0.05` 对应一半，倍率限制为 0.05～8。
 - **只读取属性、不设置属性，不新增任何触发点**；复位仍由 `BaseSpeedReset` 在开局 / 结束各写一次 `0.1` 完成，倍率为 1 时上游行为完全不变。
-- 大厅 / 创造 / 旁观时上游本就不覆盖 `getSpeed()`，本 mixin 跳过倍率以免二次放大；这些场景 `/attribute` 按原版语义直接生效。
+- 大厅 / 创造 / 旁观时上游本就不覆盖 `getSpeed()`，速度回调跳过倍率以免二次放大；这些场景 `/attribute` 按原版语义直接生效。
 - 命令方块（1.21.1 属性 ID 为 `generic.movement_speed`）：
   `/attribute @a minecraft:generic.movement_speed base set 0.2`
   `/attribute @s minecraft:generic.movement_speed base get`
   `@a` 覆盖执行时全体在线玩家；中途加入 / 重连 / 换维度不补设（沿用上节口径）。
 - **数值语义**：`0.1` 在对局内冒险模式是「倍率 1」，实际仍是上游的 0.07 / 0.1，不是「速度 0.1」；若要求 base 填多少速度就是多少的绝对值语义，本方案不适用。
 - 服务端 "moved too quickly" 阈值固定 100/300、不读 `getSpeed()`，提速不会被回弹。
-- 未实机验证：`@WrapMethod` 与上游 `@ModifyReturnValue` 混合注入需在实机确认；`fengliang.mixins.json` 的 `defaultRequire: 1` 会让注入失败时直接报错（fail-fast）。
 
 ## 依赖
 
 - Minecraft 1.21.1 / Fabric Loader ≥ 0.18.2 / Java 21 / Fabric API
-- SRE 5.0.0、Habitrain Core 2.1.2。默认从 Maven Local 或 GitHub Packages 解析，本仓 `libs/` 可覆盖。
-- `replayvoicechat` 为客户端可选集成，只在已安装时应用兼容 Mixin。
+- SRE 5.1.0、Habitrain Core 2.2.0。从 Maven Local 或 GitHub Packages 解析。
+- 客户端可选安装 `replayvoicechat`。SRE 负责检测该模组并安装回放钩子。
 
 ## 构建
 
 在工作区先发布上游 Maven 包，随后在 `mods/fengliang` 执行 `./gradlew build --no-daemon`（Windows 用 `.\gradlew.bat build --no-daemon`）。产物 `build/libs/fengliang-1.1.0.jar` 自动归集到工作区 `dist/`。
+
+## 历史记录
+
+以下审计、验证与变更说明对应各自日期的构建。当前依赖与注册方式以上文为准。
 
 ## 安全与风险审计（2026-12-10）
 

@@ -3,7 +3,7 @@ package com.fengliang.client;
 import io.wifi.starrailexpress.contract.client.PlayerSeat;
 import com.fengliang.network.PerformerPickTargetC2SPayload;
 import com.fengliang.PerformerProvider;
-import com.habitrain.core.api.role.v2.client.RoleInventoryPanelSpec;
+import com.habitrain.core.api.role.v3.client.RoleInventoryPanelSpec;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;

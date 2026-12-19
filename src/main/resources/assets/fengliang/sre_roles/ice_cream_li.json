@@ -1,0 +1,10 @@
+{
+  "theme": {
+    "primary_color": "#FFB6C1"
+  },
+  "localization": {
+    "name_key": "role.fengliang.ice_cream_li.name",
+    "intro_key": "role.fengliang.ice_cream_li.intro",
+    "announcement_key": "announcement.sre.role.fengliang.ice_cream_li"
+  }
+}

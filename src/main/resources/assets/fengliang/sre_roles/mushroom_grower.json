@@ -1,0 +1,10 @@
+{
+  "theme": {
+    "primary_color": "#6B8E5A"
+  },
+  "localization": {
+    "name_key": "role.fengliang.mushroom_grower.name",
+    "intro_key": "role.fengliang.mushroom_grower.intro",
+    "announcement_key": "announcement.sre.role.fengliang.mushroom_grower"
+  }
+}

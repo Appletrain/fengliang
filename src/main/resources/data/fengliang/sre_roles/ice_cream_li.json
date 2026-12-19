@@ -1,0 +1,19 @@
+{
+  "faction": "starrailexpress:civilian",
+  "spawn": {
+    "max_count": 1
+  },
+  "legacy_aliases": [
+    "noellesroles:ice_cream_li"
+  ],
+  "components": {
+    "starrailexpress:shop_catalog": {
+      "entries": [
+        {
+          "item": "fengliang:ice_cream",
+          "cost": 175
+        }
+      ]
+    }
+  }
+}

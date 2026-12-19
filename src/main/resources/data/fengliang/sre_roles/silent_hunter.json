@@ -1,0 +1,32 @@
+{
+  "faction": "starrailexpress:vigilante",
+  "spawn": {
+    "max_count": 1
+  },
+  "legacy_aliases": [
+    "noellesroles:silent_hunter"
+  ],
+  "skills": [
+    {
+      "slot": "primary_g",
+      "handler": "fengliang:silent_hunter_dash",
+      "cooldown_ticks": 1200,
+      "initial_charges": -1,
+      "show_on_hud": true
+    }
+  ],
+  "components": {
+    "starrailexpress:shop_catalog": {
+      "entries": [
+        {
+          "item": "noellesroles:throwing_knife",
+          "cost": 120
+        },
+        {
+          "item": "noellesroles:master_key_p",
+          "cost": 100
+        }
+      ]
+    }
+  }
+}

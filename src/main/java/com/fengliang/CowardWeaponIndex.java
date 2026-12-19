@@ -13,7 +13,7 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * 胆小鬼恐惧判定的「武器索引」：按 {@link Item} 缓存判定结果，避免热路径反复查注册表与子串匹配。
  *
- * <p>注：{@link CowardGunCooldown#isGunStack} 覆盖标签 + 13 把硬编码扩展枪；
+ * <p>注：{@link CowardGunCooldown#isGunStack} 使用与冷却规则一致的枪械标签；
  * 这里仅用于胆小鬼恐惧判定，不影响枪械冷却缩放范围。
  */
 public final class CowardWeaponIndex {

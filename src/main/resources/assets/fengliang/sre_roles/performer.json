@@ -1,0 +1,10 @@
+{
+  "theme": {
+    "primary_color": "#6B17B0"
+  },
+  "localization": {
+    "name_key": "role.fengliang.performer.name",
+    "intro_key": "role.fengliang.performer.intro",
+    "announcement_key": "announcement.sre.role.fengliang.performer"
+  }
+}

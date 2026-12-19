@@ -1,0 +1,19 @@
+{
+  "faction": "starrailexpress:civilian",
+  "spawn": {
+    "max_count": 1
+  },
+  "legacy_aliases": [
+    "noellesroles:cotton_admin"
+  ],
+  "components": {
+    "starrailexpress:shop_catalog": {
+      "entries": [
+        {
+          "item": "fengliang:cotton_lead",
+          "cost": 150
+        }
+      ]
+    }
+  }
+}

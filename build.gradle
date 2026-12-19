@@ -11,10 +11,6 @@ base {
 
 loom {
     accessWidenerPath = file("src/main/resources/fengliang.accesswidener")
-    mixin {
-        // 使用 Loom 的就地 remap，而不是旧版 mixin AP/refmap。
-        useLegacyMixinAp = false
-    }
 }
 
 repositories {
@@ -96,14 +92,6 @@ dependencies {
         modCompileOnly files(watheJar)
     } else {
         logger.warn("未找到共享依赖 JAR: wathe-1.3.2.jar（请运行工作区 sync 脚本或放入 shared-libs/）")
-    }
-
-    def replayVoiceJar = resolveVendorJar("replayvoicechat-fabric-1.21.1-1.3.9-vc2.6.22-voicefix.jar")
-            ?: resolveVendorJar("replayvoicechat-fabric-${project.replayvoicechat_version}.jar")
-    if (replayVoiceJar != null) {
-        modCompileOnly files(replayVoiceJar)
-    } else {
-        modCompileOnly "maven.modrinth:replay-voice-chat:fabric-${project.replayvoicechat_version}"
     }
 
     // ——— Simple Voice Chat API（仅编译期，运行时由环境模组提供） ———
@@ -188,16 +176,12 @@ test {
 
 def zhLangFile = file("src/main/resources/assets/fengliang/lang/zh_cn.json")
 def enLangFile = file("src/main/resources/assets/fengliang/lang/en_us.json")
-def mixinsJsonFile = file("src/main/resources/fengliang.mixins.json")
-def replayMixinsJsonFile = file("src/main/resources/fengliang.replayvoicechat.mixins.json")
 def fabricModJsonFile = file("src/main/resources/fabric.mod.json")
-def javaSourceRoot = file("src/main/java")
 
 tasks.register("validateResources") {
     group = "verification"
-    description = "Validates lang parity, UTF-8 without BOM, mixin package isolation, and fabric.mod.json."
-    inputs.files(zhLangFile, enLangFile, mixinsJsonFile, replayMixinsJsonFile, fabricModJsonFile)
-    inputs.dir(javaSourceRoot)
+    description = "Validates lang parity, UTF-8 without BOM, role bootstrap, and fabric.mod.json."
+    inputs.files(zhLangFile, enLangFile, fabricModJsonFile)
     doLast {
         def slurper = new groovy.json.JsonSlurper()
         def readUtf8NoBom = { File f ->
@@ -230,29 +214,11 @@ tasks.register("validateResources") {
             }
         }
 
-        def mixinsJson = slurper.parseText(readUtf8NoBom(mixinsJsonFile)) as Map
-        def replayJson = slurper.parseText(readUtf8NoBom(replayMixinsJsonFile)) as Map
-        String pkg1 = mixinsJson.package?.toString() ?: ""
-        String pkg2 = replayJson.package?.toString() ?: ""
-        if (pkg1.isEmpty() || pkg2.isEmpty() || pkg1 == pkg2
-                || pkg1.startsWith(pkg2 + ".") || pkg2.startsWith(pkg1 + ".")) {
-            throw new GradleException("Overlapping mixin packages: '${pkg1}' vs '${pkg2}'")
+        def manifest = slurper.parseText(readUtf8NoBom(fabricModJsonFile)) as Map
+        if (manifest.mixins || !manifest.entrypoints?.get('sre:role_bootstrap')
+                || !manifest.entrypoints?.get('sre:role_client_bootstrap')) {
+            throw new GradleException("Roles must use sre:role_bootstrap with no downstream mixins")
         }
-        [[mixinsJson, pkg1], [replayJson, pkg2]].each { pair ->
-            Map cfg = pair[0] as Map
-            String pkg = pair[1] as String
-            File pkgDir = new File(javaSourceRoot, pkg.replace('.', '/'))
-            def entries = []
-            entries.addAll(cfg.mixins ?: [])
-            entries.addAll(cfg.client ?: [])
-            entries.each { String entry ->
-                File targetJava = new File(pkgDir, entry.replace('.', '/') + ".java")
-                if (!targetJava.isFile()) {
-                    throw new GradleException("Declared mixin source missing: ${targetJava}")
-                }
-            }
-        }
-        slurper.parseText(readUtf8NoBom(fabricModJsonFile))
     }
 }
 
@@ -281,3 +247,7 @@ tasks.named("assemble").configure {
 tasks.named("build").configure {
     dependsOn(tasks.named("copyReleaseJar"))
 }
+
+// Shared V3 role tests are available in the Appletrain workspace.
+def roleV3Boundary = file('../../verification/role-v3/production-boundary.gradle')
+if (roleV3Boundary.isFile()) apply from: roleV3Boundary

@@ -1,9 +1,11 @@
 package com.fengliang;
 
-import com.habitrain.core.api.role.v2.RoleExtensionEntrypoint;
-import com.habitrain.core.api.role.v2.RoleExtensionRegistrar;
-import com.habitrain.core.api.role.v2.RoleKey;
-import com.habitrain.core.api.role.v2.definition.RoleAlias;
+import com.habitrain.core.api.role.v3.RoleBehaviorBootstrap;
+import com.habitrain.core.api.role.v3.RoleBindings;
+import com.habitrain.core.api.role.v3.RoleKey;
+import com.habitrain.core.api.role.v3.definition.RoleAlias;
+import io.wifi.starrailexpress.api.role.RoleRuntime;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.loader.api.FabricLoader;
 
 /**
@@ -13,7 +15,7 @@ import net.fabricmc.loader.api.FabricLoader;
  * <p>每个角色模块只负责自己的 RoleDefinition/hooks/state；
  * 这里保持一个 provider 事务、一个 provider ID、一个客户端握手。
  */
-public final class FengLiangProvider implements RoleExtensionEntrypoint {
+public final class FengLiangProvider implements RoleBehaviorBootstrap {
 
     @Override
     public boolean requiresClient() {
@@ -23,7 +25,18 @@ public final class FengLiangProvider implements RoleExtensionEntrypoint {
     }
 
     @Override
-    public void register(RoleExtensionRegistrar registrar) {
+    public void register(io.wifi.starrailexpress.api.registry.RoleBootstrap.Context context) {
+        RoleBehaviorBootstrap.super.register(context);
+        context.registerAcceptedUse(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(
+                FengLiangMod.MOD_ID, "performer_record"), player -> PerformerServerHooks.getRecordingComponent(player) != null,
+                (player, hand, snapshot, hit) -> {
+                    if (hit == null) PerformerServerHooks.recordUse(player, hand, snapshot);
+                    else PerformerServerHooks.recordUseBlock(player, hand, snapshot, hit);
+                });
+    }
+
+    @Override
+    public void register(RoleBindings registrar) {
         NunProvider.register(registrar);
         KingProvider.register(registrar);
         IceCreamLiProvider.register(registrar);
@@ -44,5 +57,19 @@ public final class FengLiangProvider implements RoleExtensionEntrypoint {
             RoleKey from = RoleKey.parse(legacyId.getAsString());
             registrar.alias(RoleAlias.of(from, RoleKey.of(FengLiangMod.MOD_ID, from.path())));
         }
+    }
+
+    @Override public void onCommitted() {
+        ServerLifecycleEvents.SERVER_STARTED.register(server ->
+                RoleRuntime.repairSpawnBounds(FengLiangMod.MOD_ID, true));
+        RoleRules.register();
+        BetterDreamGearTracker.register();
+        PerformerPlaybackManager.register();
+        FengLiangRoleTicker.register();
+        io.wifi.starrailexpress.rules.DropRules.canDrop.add(FengLiangMod::canNunDropWreath);
+        io.wifi.starrailexpress.contract.combat.WindChargeHooks.EVENT.register(new WindChargeEffects());
+        io.wifi.starrailexpress.api.registry.RoleActionContext.addTemporaryCooldownModifier(
+                CowardGunCooldown.ALL_GUNS, CowardConstants.SEDATIVE_GUN_COOLDOWN_FACTOR,
+                CowardGunCooldown::sedativeActive);
     }
 }

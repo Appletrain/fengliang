@@ -1,0 +1,10 @@
+{
+  "theme": {
+    "primary_color": "#7FD8F0"
+  },
+  "localization": {
+    "name_key": "role.fengliang.roller_skater.name",
+    "intro_key": "role.fengliang.roller_skater.intro",
+    "announcement_key": "announcement.sre.role.fengliang.roller_skater"
+  }
+}

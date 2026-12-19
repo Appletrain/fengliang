@@ -1,0 +1,10 @@
+{
+  "theme": {
+    "primary_color": "#36E51B"
+  },
+  "localization": {
+    "name_key": "role.fengliang.nun.name",
+    "intro_key": "role.fengliang.nun.intro",
+    "announcement_key": "announcement.sre.role.fengliang.nun"
+  }
+}
