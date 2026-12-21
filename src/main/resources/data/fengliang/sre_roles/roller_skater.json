@@ -1,0 +1,14 @@
+{
+  "faction": "starrailexpress:civilian",
+  "spawn": {
+    "max_count": 1
+  },
+  "legacy_aliases": [
+    "noellesroles:roller_skater"
+  ],
+  "components": {
+    "starrailexpress:shop_catalog": {
+      "entries": []
+    }
+  }
+}

@@ -1,28 +1,30 @@
 package com.fengliang;
 
+import io.wifi.starrailexpress.contract.economy.EconomyEvents.LedgerCategory;
+
 import com.fengliang.network.NunPrayerTargetS2CPayload;
-import com.habitrain.core.api.role.v2.RoleExtensionRegistrar;
-import com.habitrain.core.api.role.v2.RoleKey;
-import com.habitrain.core.api.role.v2.behavior.RoleHookContext;
-import com.habitrain.core.api.role.v2.behavior.RoleHooks;
-import com.habitrain.core.api.role.v2.behavior.RoleLifecycleHooks;
-import com.habitrain.core.api.role.v2.behavior.RoleScope;
-import com.habitrain.core.api.role.v2.behavior.RoleTickHooks;
-import com.habitrain.core.api.role.v2.definition.RoleCompatibilityProfile;
-import com.habitrain.core.api.role.v2.definition.RoleDefinition;
-import com.habitrain.core.api.role.v2.definition.RoleEconomyProfile;
-import com.habitrain.core.api.role.v2.definition.RoleFactionProfile;
-import com.habitrain.core.api.role.v2.definition.RoleInventoryProfile;
-import com.habitrain.core.api.role.v2.definition.RolePresentation;
-import com.habitrain.core.api.role.v2.definition.RoleSpawnProfile;
-import com.habitrain.core.api.role.v2.skill.RoleSkillSpec;
-import com.habitrain.core.api.role.v2.state.Persistence;
-import com.habitrain.core.api.role.v2.state.ResetCause;
-import com.habitrain.core.api.role.v2.state.RoleStateApi;
-import com.habitrain.core.api.role.v2.state.RoleStateKey;
-import com.habitrain.core.api.role.v2.state.RoleStateSpec;
-import com.habitrain.core.api.role.v2.state.StateScope;
-import com.habitrain.core.api.role.v2.state.SyncPolicy;
+import com.habitrain.core.api.role.v3.RoleBindings;
+import com.habitrain.core.api.role.v3.RoleKey;
+import com.habitrain.core.api.role.v3.behavior.RoleHookContext;
+import com.habitrain.core.api.role.v3.behavior.RoleHooks;
+import com.habitrain.core.api.role.v3.behavior.RoleLifecycleHooks;
+import com.habitrain.core.api.role.v3.behavior.RoleScope;
+import com.habitrain.core.api.role.v3.behavior.RoleTickHooks;
+import com.habitrain.core.api.role.v3.definition.RoleCompatibilityProfile;
+import com.habitrain.core.api.role.v3.definition.RoleDefinition;
+import com.habitrain.core.api.role.v3.definition.RoleEconomyProfile;
+import com.habitrain.core.api.role.v3.definition.RoleFactionProfile;
+import com.habitrain.core.api.role.v3.definition.RoleInventoryProfile;
+import com.habitrain.core.api.role.v3.definition.RolePresentation;
+import com.habitrain.core.api.role.v3.definition.RoleSpawnProfile;
+import com.habitrain.core.api.role.v3.skill.RoleSkillSpec;
+import com.habitrain.core.api.role.v3.state.Persistence;
+import com.habitrain.core.api.role.v3.state.ResetCause;
+import com.habitrain.core.api.role.v3.state.RoleStateApi;
+import com.habitrain.core.api.role.v3.state.RoleStateKey;
+import com.habitrain.core.api.role.v3.state.RoleStateSpec;
+import com.habitrain.core.api.role.v3.state.StateScope;
+import com.habitrain.core.api.role.v3.state.SyncPolicy;
 import com.mojang.serialization.Codec;
 import io.wifi.starrailexpress.api.RoleSkill;
 import io.wifi.starrailexpress.api.SRERole;
@@ -33,7 +35,7 @@ import io.wifi.starrailexpress.cca.SREPlayerMoodComponent;
 import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
 import io.wifi.starrailexpress.event.OnGameEnd;
 import io.wifi.starrailexpress.event.OnGameStarted;
-import io.wifi.starrailexpress.game.GameUtils;
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import io.wifi.starrailexpress.event.OnPlayerDeathWithKiller;
 import io.wifi.starrailexpress.event.ShouldGiveKillerBalance;
 import io.wifi.starrailexpress.util.ShopEntry;
@@ -66,10 +68,10 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class NunProvider {
 
-    public static final String MOD_ID = "noellesroles";
+    public static final String MOD_ID = FengLiangMod.MOD_ID;
     public static final RoleKey NUN_KEY = RoleKey.of(MOD_ID, "nun");
     public static final ResourceLocation NUN_ID = ResourceLocation.fromNamespaceAndPath(MOD_ID, "nun");
-    public static final ResourceLocation WREATH_ID = ResourceLocation.fromNamespaceAndPath(MOD_ID, "wreath");
+    public static final ResourceLocation WREATH_ID = ResourceLocation.fromNamespaceAndPath("noellesroles", "wreath");
     public static final ResourceLocation SKILL_ID = ResourceLocation.fromNamespaceAndPath(MOD_ID, "nun_pray");
 
     private static final int SKILL_COOLDOWN_TICKS = 30 * 20;
@@ -90,7 +92,7 @@ public final class NunProvider {
     private static final Map<UUID, Long> LAST_DEATH_TICK = new ConcurrentHashMap<>();
     private static int moodPulseSubTicks;
 
-    public static void register(RoleExtensionRegistrar registrar) {
+    public static void register(RoleBindings registrar) {
         RoleSkill.Definition prayer = RoleSkill.skill(
                         SKILL_ID,
                         "skill.fengliang.nun_pray",
@@ -142,7 +144,7 @@ public final class NunProvider {
                 .canSeeTime(false)
                 .build();
 
-        RoleRuntimeFix.track(registrar.add(definition));
+        registrar.bind(definition);
 
         targetState = registrar.state(RoleStateSpec.of(MOD_ID, "nun_target", String.class)
                 .role(NUN_KEY)
@@ -411,7 +413,7 @@ public final class NunProvider {
         if (target != null && !target.hasDisconnected() && isAdventure(target)) {
             SREPlayerShopComponent shop = SREPlayerShopComponent.KEY.getNullable(target);
             if (shop != null) {
-                shop.addToBalance(TASK_GIFT_COINS);
+                shop.award(TASK_GIFT_COINS, LedgerCategory.MODIFIER_EFFECT);
             }
             target.displayClientMessage(Component.translatable(
                     "message.fengliang.nun.task_gift", TASK_GIFT_COINS), false);
@@ -429,7 +431,7 @@ public final class NunProvider {
 
         SREPlayerShopComponent shop = SREPlayerShopComponent.KEY.getNullable(player);
         if (shop != null) {
-            shop.setBalance(100);
+            shop.replaceBalance(100, LedgerCategory.MODIFIER_EFFECT);
         }
     }
 
@@ -443,7 +445,7 @@ public final class NunProvider {
             applyInitialCooldown(player);
             SREPlayerShopComponent shop = SREPlayerShopComponent.KEY.getNullable(player);
             if (shop != null) {
-                shop.setBalance(100);
+                shop.replaceBalance(100, LedgerCategory.MODIFIER_EFFECT);
             }
         }
     }
@@ -490,7 +492,7 @@ public final class NunProvider {
             if (killerRole != null && killerRole.canEarnKillerCoinAwardsFromKills()) {
                 SREPlayerShopComponent shop = SREPlayerShopComponent.KEY.getNullable(killer);
                 if (shop != null) {
-                    shop.addToBalance(KILL_BASE_REWARD + (prayingWhenKilled ? KILL_PRAYER_BONUS : 0));
+                    shop.award(KILL_BASE_REWARD + (prayingWhenKilled ? KILL_PRAYER_BONUS : 0), LedgerCategory.MODIFIER_EFFECT);
                 }
             }
         }
@@ -542,7 +544,7 @@ public final class NunProvider {
         return player.isAlive()
                 && !player.isSpectator()
                 && player.gameMode.getGameModeForPlayer() == GameType.ADVENTURE
-                && GameUtils.isPlayerAliveAndSurvival(player);
+                && PlayerParticipation.isActive(player);
     }
 
     public static Item wreathItem() {

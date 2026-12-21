@@ -1,7 +1,6 @@
 package com.fengliang.client;
 
 import com.fengliang.PerformerPuppetEntity;
-import com.fengliang.mixin.client.PlayerModelCloakAccessor;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
@@ -87,11 +86,10 @@ public final class PuppetCapeLayer
             applyVanillaSwing(entity, partialTick, pose);
             VertexConsumer vertices = buffer.getBuffer(RenderType.entitySolid(capeTexture));
             // 直接渲染 cloak 部件（等价于 renderCloak，但绕开 EMF 在该方法 HEAD 上的 cancel）。
-            // 见 PlayerModelCloakAccessor 的注释：EMF 不认非 Player 实体，走 renderCloak
+            // EMF 不认非 Player 实体，走 renderCloak
             // 会在「有 player_cape.jem」时把披风整片吞掉。
             PlayerModel<PerformerPuppetEntity> model = this.getParentModel();
-            ((PlayerModelCloakAccessor) (Object) model).fengliang$cloak()
-                    .render(pose, vertices, light, OverlayTexture.NO_OVERLAY);
+            model.cloak.render(pose, vertices, light, OverlayTexture.NO_OVERLAY);
         } finally {
             pose.popPose();
         }

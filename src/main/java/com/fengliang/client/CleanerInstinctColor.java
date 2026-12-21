@@ -2,7 +2,7 @@ package com.fengliang.client;
 
 import com.fengliang.CleanerProvider;
 import io.wifi.starrailexpress.api.SRERole;
-import io.wifi.starrailexpress.client.SREClient;
+import io.wifi.starrailexpress.api.role.RoleClient;
 import io.wifi.starrailexpress.content.entity.PlayerBodyEntity;
 import io.wifi.starrailexpress.event.client.CommonInstinctEvents;
 import io.wifi.starrailexpress.util.TrueFalseAndCustomResult;
@@ -89,9 +89,9 @@ public final class CleanerInstinctColor {
     }
 
     private static SRERole role(Player player) {
-        if (SREClient.gameComponent == null) {
+        if (RoleClient.game() == null) {
             return null;
         }
-        return SREClient.gameComponent.getRole(player);
+        return RoleClient.game().getRole(player);
     }
 }

@@ -47,11 +47,7 @@ public final class TrayRoundState {
         if (tray == null) {
             return false;
         }
-        if (tray instanceof SedativeTrayAccess sedative && sedative.fengliang$getSedativeBy() != null) {
-            return true;
-        }
-        return tray instanceof MushroomTrayAccess mushroom
-                && MushroomLacing.hasActiveMushroomLace(mushroom, gameTime);
+        return PlatterEffects.active(tray, gameTime);
     }
 
     /**

@@ -1,0 +1,10 @@
+{
+  "theme": {
+    "primary_color": "#4B4B4B"
+  },
+  "localization": {
+    "name_key": "role.fengliang.silent_hunter.name",
+    "intro_key": "role.fengliang.silent_hunter.intro",
+    "announcement_key": "announcement.sre.role.fengliang.silent_hunter"
+  }
+}

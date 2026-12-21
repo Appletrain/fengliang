@@ -2,7 +2,7 @@ package com.fengliang.client;
 
 import com.fengliang.GrowingMushroomEntity;
 import com.fengliang.MushroomConstants;
-import io.wifi.starrailexpress.client.SREClient;
+import io.wifi.starrailexpress.api.role.RoleClient;
 import io.wifi.starrailexpress.content.entity.PlayerBodyEntity;
 import io.wifi.starrailexpress.event.client.CommonInstinctEvents;
 import io.wifi.starrailexpress.util.TrueFalseAndCustomResult;
@@ -30,6 +30,7 @@ public final class MushroomGrowerInstinctColor {
     }
 
     public static void register() {
+        GrowingMushroomEntity.registerClientOutline(MushroomGrowerInstinctColor::shouldOutline, MUSHROOM_OUTLINE_COLOR);
         CommonInstinctEvents.ALIVE_COMMON_BEFORE_EVENT.register(MushroomGrowerInstinctColor::resolve);
     }
 
@@ -62,7 +63,7 @@ public final class MushroomGrowerInstinctColor {
         if (planter == null || !planter.equals(player.getUUID())) {
             return false;
         }
-        if (!SREClient.isInstinctEnabled()) {
+        if (!RoleClient.isInstinctEnabled()) {
             return false;
         }
         return MushroomConstants.isMushroomGrower(player);

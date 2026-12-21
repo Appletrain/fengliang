@@ -1,0 +1,10 @@
+{
+  "theme": {
+    "primary_color": "#FFFFFF"
+  },
+  "localization": {
+    "name_key": "role.fengliang.cotton_admin.name",
+    "intro_key": "role.fengliang.cotton_admin.intro",
+    "announcement_key": "announcement.sre.role.fengliang.cotton_admin"
+  }
+}

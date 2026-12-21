@@ -10,18 +10,16 @@ import org.ladysnake.cca.api.v3.entity.RespawnCopyStrategy;
 /**
  * C1：按参考源码走 CCA {@code AutoSyncedComponent} 自动同步，不自建状态网络包。
  *
- * <p>组件 ID 用 {@code noellesroles:performer}，因为上游 SRE 已占用
- * {@code noellesroles:magician}；{@code noellesroles:coward} / {@code :sedative}
- * 在上游 178 个已登记组件 ID 中也不存在。
+ * <p>三个局内组件的键与本仓 fabric.mod.json 保持一致。
  */
 public final class FengLiangComponents implements EntityComponentInitializer {
 
     public static final ComponentKey<PerformerPlayerComponent> PERFORMER = ComponentRegistry.getOrCreate(
-            ResourceLocation.fromNamespaceAndPath("noellesroles", "performer"), PerformerPlayerComponent.class);
+            ResourceLocation.fromNamespaceAndPath(FengLiangMod.MOD_ID, "performer"), PerformerPlayerComponent.class);
     public static final ComponentKey<CowardPlayerComponent> COWARD = ComponentRegistry.getOrCreate(
-            ResourceLocation.fromNamespaceAndPath("noellesroles", "coward"), CowardPlayerComponent.class);
+            ResourceLocation.fromNamespaceAndPath(FengLiangMod.MOD_ID, "coward"), CowardPlayerComponent.class);
     public static final ComponentKey<SedativePlayerComponent> SEDATIVE = ComponentRegistry.getOrCreate(
-            ResourceLocation.fromNamespaceAndPath("noellesroles", "sedative"), SedativePlayerComponent.class);
+            ResourceLocation.fromNamespaceAndPath(FengLiangMod.MOD_ID, "sedative"), SedativePlayerComponent.class);
 
     @Override
     public void registerEntityComponentFactories(EntityComponentFactoryRegistry registry) {

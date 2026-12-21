@@ -1,20 +1,20 @@
 package com.fengliang;
 
-import com.habitrain.core.api.role.v2.RoleExtensionRegistrar;
-import com.habitrain.core.api.role.v2.RoleKey;
-import com.habitrain.core.api.role.v2.behavior.RoleCombatHooks;
-import com.habitrain.core.api.role.v2.behavior.RoleHookContext;
-import com.habitrain.core.api.role.v2.behavior.RoleHooks;
-import com.habitrain.core.api.role.v2.behavior.RoleLifecycleHooks;
-import com.habitrain.core.api.role.v2.behavior.RoleScope;
-import com.habitrain.core.api.role.v2.definition.RoleCompatibilityProfile;
-import com.habitrain.core.api.role.v2.definition.RoleDefinition;
-import com.habitrain.core.api.role.v2.definition.RoleEconomyProfile;
-import com.habitrain.core.api.role.v2.definition.RoleFactionProfile;
-import com.habitrain.core.api.role.v2.definition.RoleInventoryProfile;
-import com.habitrain.core.api.role.v2.definition.RolePatch;
-import com.habitrain.core.api.role.v2.definition.RolePresentation;
-import com.habitrain.core.api.role.v2.definition.RoleSpawnProfile;
+import com.habitrain.core.api.role.v3.RoleBindings;
+import com.habitrain.core.api.role.v3.RoleKey;
+import com.habitrain.core.api.role.v3.behavior.RoleCombatHooks;
+import com.habitrain.core.api.role.v3.behavior.RoleHookContext;
+import com.habitrain.core.api.role.v3.behavior.RoleHooks;
+import com.habitrain.core.api.role.v3.behavior.RoleLifecycleHooks;
+import com.habitrain.core.api.role.v3.behavior.RoleScope;
+import com.habitrain.core.api.role.v3.definition.RoleCompatibilityProfile;
+import com.habitrain.core.api.role.v3.definition.RoleDefinition;
+import com.habitrain.core.api.role.v3.definition.RoleEconomyProfile;
+import com.habitrain.core.api.role.v3.definition.RoleFactionProfile;
+import com.habitrain.core.api.role.v3.definition.RoleInventoryProfile;
+import com.habitrain.core.api.role.v3.definition.RolePatch;
+import com.habitrain.core.api.role.v3.definition.RolePresentation;
+import com.habitrain.core.api.role.v3.definition.RoleSpawnProfile;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.api.SRERole.MoodType;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
@@ -22,7 +22,7 @@ import io.wifi.starrailexpress.event.OnGameEnd;
 import io.wifi.starrailexpress.event.OnGameInitialized;
 import io.wifi.starrailexpress.event.OnGameStarted;
 import io.wifi.starrailexpress.event.OnPlayerDeath;
-import io.wifi.starrailexpress.game.GameUtils;
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import io.wifi.starrailexpress.util.ShopEntry;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
@@ -103,7 +103,7 @@ public final class KingProvider {
     private static final Map<UUID, Long> LAST_KING_DEATH_TICK = new ConcurrentHashMap<>();
     private static final Set<UUID> KING_UUIDS = ConcurrentHashMap.newKeySet();
 
-    public static void register(RoleExtensionRegistrar registrar) {
+    public static void register(RoleBindings registrar) {
         RoleInventoryProfile.Builder inventoryBuilder = RoleInventoryProfile.builder();
         Item initialFakeGun = fakeGunItem();
         if (initialFakeGun != Items.AIR) {
@@ -148,7 +148,7 @@ public final class KingProvider {
                 .canSeeTime(false)
                 .build();
 
-        RoleRuntimeFix.track(registrar.add(definition));
+        registrar.bind(definition);
         // RoleCompatibilityProfile 默认将 <=0 夹到 1；通过 MODIFY 补丁显式声明 occupiedRoleCount=0，
         // 确保 habitrain_core 的 RoleRuntimeOverlayApplier 在开局编译快照时保持 0 而不写回 1。
         registrar.modify(RolePatch.builder(KING_KEY)
@@ -420,7 +420,7 @@ public final class KingProvider {
         return player.isAlive()
                 && !player.isSpectator()
                 && player.gameMode.getGameModeForPlayer() == GameType.ADVENTURE
-                && GameUtils.isPlayerAliveAndSurvival(player);
+                && PlayerParticipation.isActive(player);
     }
 
     private static boolean isGameRunning(Player player) {
@@ -433,6 +433,6 @@ public final class KingProvider {
         if (direct != null && direct != Items.AIR) {
             return direct;
         }
-        return BuiltInRegistries.ITEM.get(ResourceLocation.fromNamespaceAndPath(MOD_ID, "fake_revolver"));
+        return BuiltInRegistries.ITEM.get(ResourceLocation.fromNamespaceAndPath("noellesroles", "fake_revolver"));
     }
 }

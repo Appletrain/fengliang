@@ -26,11 +26,12 @@ import java.util.regex.Pattern;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 自动化回归测试：覆盖语言键对齐、Mixin 包隔离、服务端纯类零客户端常量池泄漏与核心纯逻辑契约。
+ * 自动化回归测试：覆盖语言键对齐、角色组件绑定、服务端纯类零客户端常量池泄漏与核心纯逻辑契约。
  */
 class FengLiangRegressionTest {
 
@@ -80,21 +81,71 @@ class FengLiangRegressionTest {
             assertTrue(zh.has("info.screen.roleid." + rolePath + ".simple"),
                     "缺少 info.screen.roleid." + rolePath + ".simple");
         }
-        assertTrue(zh.has("death_reason.noellesroles.cotton_carrier"));
+        assertTrue(zh.has("death_reason.fengliang.cotton_carrier"));
     }
 
     @Test
-    void mixinPackagesAreDisjointAndAllClassesExist() throws IOException {
-        JsonObject mainMixins = readJsonResource("/fengliang.mixins.json");
-        JsonObject replayMixins = readJsonResource("/fengliang.replayvoicechat.mixins.json");
+    void namespaceMigrationCoversSpawnConfigComponentsAndModels() throws IOException {
+        JsonObject mod = readJsonResource("/fabric.mod.json");
+        assertEquals("fengliang", mod.get("id").getAsString());
+        var custom = mod.getAsJsonObject("custom");
+        var aliases = custom.getAsJsonObject("starrailexpress:legacy_spawn_ids");
+        assertEquals(ALL_ROLE_PATHS.stream().map(path -> "noellesroles:" + path).toList(),
+                aliases.getAsJsonArray("roles").asList().stream().map(JsonElement::getAsString).toList());
+        assertEquals(List.of("noellesroles:alcoholism", "noellesroles:amnesia", "noellesroles:yuai"),
+                aliases.getAsJsonArray("modifiers").asList().stream().map(JsonElement::getAsString).toList());
+        assertEquals(List.of("fengliang:performer", "fengliang:coward", "fengliang:sedative"),
+                custom.getAsJsonArray("cardinal-components").asList().stream().map(JsonElement::getAsString).toList());
+        var model = readJsonResource("/assets/fengliang/models/item/ice_cream.json");
+        assertEquals("fengliang:item/ice_cream", model.getAsJsonObject("textures").get("layer0").getAsString());
+        assertNotNull(getClass().getResource("/assets/fengliang/textures/item/ice_cream.png"));
+        assertNotNull(getClass().getResource("/assets/fengliang/models/item/cotton_lead.json"));
+    }
 
-        String pkg1 = mainMixins.get("package").getAsString();
-        String pkg2 = replayMixins.get("package").getAsString();
-        assertFalse(pkg1.equals(pkg2) || pkg1.startsWith(pkg2 + ".") || pkg2.startsWith(pkg1 + "."),
-                "两个 Mixin 配置包路径不允许互相嵌套: " + pkg1 + " vs " + pkg2);
+    @Test
+    void nestedWindChargesPreserveOuterGuardAndNeverDealLethalDamage() {
+        assertFalse(WindChargeExplosionFlag.isActive());
+        WindChargeExplosionFlag.push();
+        try {
+            WindChargeExplosionFlag.push();
+            try {
+                assertEquals(9f, WindChargeExplosionFlag.limitDamage(10f, 12f));
+                assertEquals(0f, WindChargeExplosionFlag.limitDamage(0.5f, 1f));
+                assertEquals(3f, WindChargeExplosionFlag.limitDamage(10f, 3f));
+            } finally {
+                WindChargeExplosionFlag.pop();
+            }
+            assertTrue(WindChargeExplosionFlag.isActive());
+        } finally {
+            WindChargeExplosionFlag.pop();
+        }
+        assertFalse(WindChargeExplosionFlag.isActive());
+    }
 
-        verifyMixinEntriesExist(pkg1, mainMixins);
-        verifyMixinEntriesExist(pkg2, replayMixins);
+    @Test
+    void rolesSelectEngineHooksThroughComponents() throws IOException {
+        var manifest = readJsonResource("/fabric.mod.json");
+        assertFalse(manifest.has("mixins"));
+        var entrypoints = manifest.getAsJsonObject("entrypoints");
+        assertEquals(java.util.Set.of("sre:role_bootstrap", "sre:role_client_bootstrap"),
+                entrypoints.keySet().stream().filter(key -> key.contains("role"))
+                        .collect(java.util.stream.Collectors.toSet()));
+        assertEquals(1, entrypoints.getAsJsonArray("sre:role_bootstrap").size());
+        assertEquals(1, entrypoints.getAsJsonArray("sre:role_client_bootstrap").size());
+        assertNull(getClass().getResource("/fengliang.mixins.json"));
+        assertNull(getClass().getResource("/fengliang.replayvoicechat.mixins.json"));
+
+        var audit = readJsonResource("/data/fengliang/sre_roles/performer.json")
+                .getAsJsonObject("components").getAsJsonObject("starrailexpress:interaction_audit");
+        assertTrue(audit.get("capture_accepted_item_use").getAsBoolean());
+        assertTrue(audit.get("ignore_fake_players").getAsBoolean());
+        assertEquals("fengliang:performer_record", audit.get("on_accepted_use_handler").getAsString());
+
+        var cooldown = readJsonResource("/data/fengliang/sre_roles/coward.json")
+                .getAsJsonObject("components").getAsJsonObject("starrailexpress:cooldown_rule")
+                .getAsJsonArray("modifiers").get(0).getAsJsonObject();
+        assertEquals("fengliang:all_guns", cooldown.get("item_tag").getAsString());
+        assertEquals(0.5, cooldown.get("multiplier").getAsDouble());
     }
 
     @Test
@@ -106,9 +157,7 @@ class FengLiangRegressionTest {
         try (var stream = Files.walk(classesRoot)) {
             for (Path classFile : stream.filter(p -> p.toString().endsWith(".class")).toList()) {
                 String rel = classesRoot.relativize(classFile).toString().replace('\\', '/');
-                if (rel.startsWith("com/fengliang/client/")
-                        || rel.startsWith("com/fengliang/mixin/client/")
-                        || rel.startsWith("com/fengliang/mixin_compat/replayvoicechat/")) {
+                if (rel.startsWith("com/fengliang/client/")) {
                     continue;
                 }
                 for (String utf : readClassUtf8Constants(classFile)) {
@@ -123,22 +172,13 @@ class FengLiangRegressionTest {
     }
 
     @Test
-    void verifyCooldownHealthEngineAndHudMath() {
-        // 1. 胆小鬼与镇静剂枪械冷却减半（0.5x，且二者不叠乘为 0.25x）
-        assertEquals(600, CowardGunCooldown.scaleTicks(600, false, false));
-        assertEquals(300, CowardGunCooldown.scaleTicks(600, true, false));
-        assertEquals(300, CowardGunCooldown.scaleTicks(600, false, true));
-        assertEquals(300, CowardGunCooldown.scaleTicks(600, true, true));
-        assertEquals(1, CowardGunCooldown.scaleTicks(1, true, true));
-
-        assertFalse(CowardGunCooldown.isExempt());
-        CowardGunCooldown.pushExempt();
-        CowardGunCooldown.pushExempt();
-        assertTrue(CowardGunCooldown.isExempt());
-        CowardGunCooldown.popExempt();
-        assertTrue(CowardGunCooldown.isExempt());
-        CowardGunCooldown.popExempt();
-        assertFalse(CowardGunCooldown.isExempt());
+    void verifyCooldownHealthEngineAndHudMath() throws IOException {
+        var items = readJsonResource("/data/fengliang/tags/item/all_guns.json")
+                .getAsJsonArray("values").asList().stream().filter(JsonElement::isJsonPrimitive)
+                .map(JsonElement::getAsString).toList();
+        assertTrue(items.containsAll(List.of("#starrailexpress:guns", "#starrailexpress:cooldown_guns",
+                "noellesroles:short_shotgun", "noellesroles:trapper_net_gun", "trainmurdermystery:sniper_rifle")));
+        assertEquals(0.5F, CowardConstants.SEDATIVE_GUN_COOLDOWN_FACTOR);
 
         // 2. 棉花管理员栓绳非致死钳制（最低 1.0 HP，且不因临时抬升回血）
         assertEquals(1.0F, CottonAdminProvider.clampNonLethalHealth(1.0F, 1.8F, true), 1.0E-5F);
@@ -155,19 +195,14 @@ class FengLiangRegressionTest {
         assertFalse(KingProvider.isDuplicateDeathTick(100L, 103L));
 
         // 4. 旱冰运动员同 tick 推力跳过与右下角 HUD 抬升
-        //    抬升量由运行环境决定：SRE 5.0.0 为 34（20 + 34 = 54），4.3.0 无该字段时退回 20。
         assertTrue(RollerSkaterProvider.shouldSkipSameTickPush(50, 50));
         assertFalse(RollerSkaterProvider.shouldSkipSameTickPush(51, 50));
-        int expectedMargin = 20 + CoreCompat.bottomRightHudLift();
+        int expectedMargin = 54;
         assertEquals(expectedMargin, NunHud.BASE_BOTTOM_MARGIN);
         assertEquals(expectedMargin, PerformerHud.BOTTOM_MARGIN);
         assertEquals(expectedMargin, MushroomGrowerHud.BOTTOM_MARGIN);
         assertEquals(expectedMargin, RollerSkaterHud.BOTTOM_MARGIN);
         assertTrue(NunHud.computeBottomMargin(1, 0) > expectedMargin);
-        if (CoreCompat.bottomRightHudLift() > 0) {
-            // 5.0.0 环境：必须真的抬到 54px，不能悄悄退回 20px。
-            assertEquals(54, NunHud.BASE_BOTTOM_MARGIN);
-        }
     }
 
     @Test
@@ -269,19 +304,6 @@ class FengLiangRegressionTest {
             list.add(matcher.group());
         }
         return list;
-    }
-
-    private static void verifyMixinEntriesExist(String basePkg, JsonObject config) {
-        for (String section : List.of("mixins", "client")) {
-            if (!config.has(section)) {
-                continue;
-            }
-            for (JsonElement el : config.getAsJsonArray(section)) {
-                String relClass = "/" + (basePkg + "." + el.getAsString()).replace('.', '/') + ".class";
-                assertNotNull(FengLiangRegressionTest.class.getResource(relClass),
-                        "缺少编译后的 Mixin 类文件: " + relClass);
-            }
-        }
     }
 
     private static List<String> readClassUtf8Constants(Path classFile) throws IOException {

@@ -1,5 +1,6 @@
 package com.fengliang;
 
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import io.wifi.starrailexpress.game.GameConstants;
 import io.wifi.starrailexpress.game.GameUtils;
 import net.minecraft.core.HolderLookup;
@@ -82,7 +83,7 @@ public class SedativePlayerComponent implements AutoSyncedComponent {
         if (!isActive()) {
             return;
         }
-        if (!GameUtils.isPlayerAliveAndSurvival(serverPlayer)) {
+        if (!PlayerParticipation.isActive(serverPlayer)) {
             reset();
             return;
         }

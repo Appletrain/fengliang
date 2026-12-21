@@ -1,14 +1,16 @@
 package com.fengliang;
 
-import com.habitrain.core.api.role.v2.RoleExtensionRegistrar;
-import com.habitrain.core.api.role.v2.RoleKey;
-import com.habitrain.core.api.role.v2.definition.RoleCompatibilityProfile;
-import com.habitrain.core.api.role.v2.definition.RoleDefinition;
-import com.habitrain.core.api.role.v2.definition.RoleEconomyProfile;
-import com.habitrain.core.api.role.v2.definition.RoleFactionProfile;
-import com.habitrain.core.api.role.v2.definition.RolePresentation;
-import com.habitrain.core.api.role.v2.definition.RoleSpawnProfile;
-import io.wifi.starrailexpress.SRE;
+import io.wifi.starrailexpress.contract.economy.EconomyEvents.LedgerCategory;
+
+import com.habitrain.core.api.role.v3.RoleBindings;
+import com.habitrain.core.api.role.v3.RoleKey;
+import com.habitrain.core.api.role.v3.definition.RoleCompatibilityProfile;
+import com.habitrain.core.api.role.v3.definition.RoleDefinition;
+import com.habitrain.core.api.role.v3.definition.RoleEconomyProfile;
+import com.habitrain.core.api.role.v3.definition.RoleFactionProfile;
+import com.habitrain.core.api.role.v3.definition.RolePresentation;
+import com.habitrain.core.api.role.v3.definition.RoleSpawnProfile;
+import io.wifi.starrailexpress.api.role.RoleRuntime;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.api.SRERole.MoodType;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
@@ -16,7 +18,7 @@ import io.wifi.starrailexpress.cca.SREPlayerPsychoComponent;
 import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
 import io.wifi.starrailexpress.event.OnGameEnd;
 import io.wifi.starrailexpress.event.OnGameStarted;
-import io.wifi.starrailexpress.game.GameUtils;
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import io.wifi.starrailexpress.util.ShopEntry;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
@@ -67,7 +69,7 @@ public final class CottonAdminProvider {
     private CottonAdminProvider() {
     }
 
-    public static void register(RoleExtensionRegistrar registrar) {
+    public static void register(RoleBindings registrar) {
         RoleDefinition definition = RoleDefinition.builder(KEY)
                 .presentation(RolePresentation.builder()
                         .color(0xFFFFFFFF)
@@ -98,7 +100,7 @@ public final class CottonAdminProvider {
                 .maxSprintTime(200)
                 .build();
 
-        RoleRuntimeFix.track(registrar.add(definition));
+        registrar.bind(definition);
 
         AttackEntityCallback.EVENT.register(CottonAdminProvider::onAttack);
         OnGameStarted.EVENT.register(level -> COOLDOWNS.clear());
@@ -125,15 +127,15 @@ public final class CottonAdminProvider {
         if (!lead.is(ModItems.COTTON_LEAD)) {
             return InteractionResult.PASS;
         }
-        if (SRE.isLobby) {
+        if (RoleRuntime.inLobby()) {
             return InteractionResult.SUCCESS;
         }
         SREGameWorldComponent game = SREGameWorldComponent.KEY.get(level);
         if (game == null || !game.isRunning()) {
             return InteractionResult.SUCCESS;
         }
-        if (!GameUtils.isPlayerAliveAndSurvival(serverAttacker)
-                || !GameUtils.isPlayerAliveAndSurvival(victim)) {
+        if (!PlayerParticipation.isActive(serverAttacker)
+                || !PlayerParticipation.isActive(victim)) {
             return InteractionResult.PASS;
         }
         if (serverAttacker.hasEffect(ModEffects.SAFE_TIME)
@@ -241,7 +243,7 @@ public final class CottonAdminProvider {
                 tag -> tag.putInt(LEAD_INCOME_KEY, earned + 1));
         SREPlayerShopComponent shop = SREPlayerShopComponent.KEY.getNullable(attacker);
         if (shop != null) {
-            shop.addToBalance(1);
+            shop.award(1, LedgerCategory.MODIFIER_EFFECT);
         }
     }
 }

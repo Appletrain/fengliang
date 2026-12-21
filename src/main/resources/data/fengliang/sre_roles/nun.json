@@ -1,0 +1,28 @@
+{
+  "faction": "starrailexpress:civilian",
+  "spawn": {
+    "max_count": 1
+  },
+  "legacy_aliases": [
+    "noellesroles:nun"
+  ],
+  "skills": [
+    {
+      "slot": "primary_g",
+      "handler": "fengliang:nun_pray",
+      "cooldown_ticks": 0,
+      "initial_charges": -1,
+      "show_on_hud": true
+    }
+  ],
+  "components": {
+    "starrailexpress:shop_catalog": {
+      "entries": [
+        {
+          "item": "noellesroles:wreath",
+          "cost": 350
+        }
+      ]
+    }
+  }
+}

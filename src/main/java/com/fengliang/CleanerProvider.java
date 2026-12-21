@@ -1,16 +1,18 @@
 package com.fengliang;
 
+import io.wifi.starrailexpress.contract.economy.EconomyEvents.LedgerCategory;
+
 import com.fengliang.network.CleanerStopS2CPayload;
-import com.habitrain.core.api.role.v2.RoleExtensionRegistrar;
-import com.habitrain.core.api.role.v2.RoleKey;
-import com.habitrain.core.api.role.v2.definition.RoleCompatibilityProfile;
-import com.habitrain.core.api.role.v2.definition.RoleDefinition;
-import com.habitrain.core.api.role.v2.definition.RoleEconomyProfile;
-import com.habitrain.core.api.role.v2.definition.RoleFactionProfile;
-import com.habitrain.core.api.role.v2.definition.RoleInventoryProfile;
-import com.habitrain.core.api.role.v2.definition.RolePresentation;
-import com.habitrain.core.api.role.v2.definition.RoleSpawnProfile;
-import com.habitrain.core.api.role.v2.definition.RoleVisibilityProfile;
+import com.habitrain.core.api.role.v3.RoleBindings;
+import com.habitrain.core.api.role.v3.RoleKey;
+import com.habitrain.core.api.role.v3.definition.RoleCompatibilityProfile;
+import com.habitrain.core.api.role.v3.definition.RoleDefinition;
+import com.habitrain.core.api.role.v3.definition.RoleEconomyProfile;
+import com.habitrain.core.api.role.v3.definition.RoleFactionProfile;
+import com.habitrain.core.api.role.v3.definition.RoleInventoryProfile;
+import com.habitrain.core.api.role.v3.definition.RolePresentation;
+import com.habitrain.core.api.role.v3.definition.RoleSpawnProfile;
+import com.habitrain.core.api.role.v3.definition.RoleVisibilityProfile;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.api.SRERole.MoodType;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
@@ -18,7 +20,7 @@ import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
 import io.wifi.starrailexpress.content.entity.PlayerBodyEntity;
 import io.wifi.starrailexpress.event.OnGameEnd;
 import io.wifi.starrailexpress.event.OnGameStarted;
-import io.wifi.starrailexpress.game.GameUtils;
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import io.wifi.starrailexpress.index.TMMItems;
 import io.wifi.starrailexpress.util.ShopEntry;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
@@ -127,7 +129,7 @@ public final class CleanerProvider {
     private CleanerProvider() {
     }
 
-    public static void register(RoleExtensionRegistrar registrar) {
+    public static void register(RoleBindings registrar) {
         RoleDefinition definition = RoleDefinition.builder(KEY)
                 .presentation(RolePresentation.builder()
                         .color(0xFFB03A2E)
@@ -165,7 +167,7 @@ public final class CleanerProvider {
                 .maxSprintTime(200)
                 .build();
 
-        RoleRuntimeFix.track(registrar.add(definition));
+        registrar.bind(definition).setMoodColor(new java.awt.Color(0xFFC0CB));
 
         UseEntityCallback.EVENT.register(CleanerProvider::onUseEntity);
         ServerTickEvents.END_SERVER_TICK.register(CleanerProvider::onServerTick);
@@ -523,7 +525,7 @@ public final class CleanerProvider {
         }
         int count = 0;
         for (ServerPlayer target : server.getPlayerList().getPlayers()) {
-            if (!GameUtils.isPlayerAliveAndSurvival(target)) {
+            if (!PlayerParticipation.isActive(target)) {
                 continue;
             }
             SREGameWorldComponent game = SREGameWorldComponent.KEY.get(target.level());
@@ -535,7 +537,7 @@ public final class CleanerProvider {
             }
             SREPlayerShopComponent shop = SREPlayerShopComponent.KEY.getNullable(target);
             if (shop != null) {
-                shop.addToBalance(REWARD_COINS);
+                shop.award(REWARD_COINS, LedgerCategory.MODIFIER_EFFECT);
                 count++;
                 // 与 King「你听到了帝王引擎」同款：动作栏一行提示。
                 target.displayClientMessage(Component.translatable(
@@ -559,7 +561,7 @@ public final class CleanerProvider {
     }
 
     private static boolean isActive(ServerPlayer player) {
-        if (!GameUtils.isPlayerAliveAndSurvival(player)) {
+        if (!PlayerParticipation.isActive(player)) {
             return false;
         }
         SREGameWorldComponent game = SREGameWorldComponent.KEY.get(player.level());

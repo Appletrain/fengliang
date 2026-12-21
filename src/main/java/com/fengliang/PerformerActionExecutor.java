@@ -1,5 +1,6 @@
 package com.fengliang;
 
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import io.wifi.starrailexpress.compat.CrosshairaddonsCompat;
 import io.wifi.starrailexpress.content.entity.GrenadeEntity;
 import io.wifi.starrailexpress.content.entity.StickyGrenadeEntity;
@@ -47,8 +48,6 @@ import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
@@ -88,10 +87,6 @@ public final class PerformerActionExecutor {
     private static final double SHOTGUN_FAN_HALF_ANGLE_DEG = 35.0D;
     private static final int SHOTGUN_COOLDOWN_TICKS = 30 * 20;
 
-    /** 缓存上游 NoellesRolesConfig.gunTracerEffect 反射句柄，避免每次开枪重复反射。 */
-    private static volatile boolean tracerConfigResolved;
-    private static @Nullable Method tracerConfigInstanceMethod;
-    private static @Nullable Field tracerConfigField;
 
     private PerformerActionExecutor() {
     }
@@ -223,7 +218,7 @@ public final class PerformerActionExecutor {
         proxy.level().playSound(null, proxy.blockPosition(), TMMSounds.ITEM_BAT_HIT,
                 SoundSource.PLAYERS, 3.0F, 1.0F);
         LOGGER.debug("[performer-melee] bat-hit target={} strength={} eliminated={}",
-                target.getGameProfile().getName(), strengthPercent, !GameUtils.isPlayerAliveAndSurvival(target));
+                target.getGameProfile().getName(), strengthPercent, !PlayerParticipation.isActive(target));
     }
 
     /** 严格仅匹配真球棒，排除实现 HeldLikeBat 的短霰弹枪与假球棒。 */
@@ -323,7 +318,7 @@ public final class PerformerActionExecutor {
 
     private static void broadcastGunTracer(@NotNull ServerPlayer owner, @NotNull PuppeteerBodyEntity puppet,
             @NotNull PerformerPlaybackFakePlayer proxy, @Nullable Player target, double fallbackRange) {
-        if (!gunTracersEnabled() || !(puppet.level() instanceof ServerLevel)) {
+        if (!io.wifi.starrailexpress.api.role.RoleRuntime.gunTracersEnabled() || !(puppet.level() instanceof ServerLevel)) {
             return;
         }
         Vec3 to = target != null
@@ -336,40 +331,6 @@ public final class PerformerActionExecutor {
         }
         if (!viewers.contains(owner)) {
             ServerPlayNetworking.send(owner, packet);
-        }
-    }
-
-    private static boolean gunTracersEnabled() {
-        if (!tracerConfigResolved) {
-            resolveTracerConfigReflection();
-        }
-        if (tracerConfigInstanceMethod == null || tracerConfigField == null) {
-            return true;
-        }
-        try {
-            Object config = tracerConfigInstanceMethod.invoke(null);
-            if (config == null) {
-                return true;
-            }
-            return tracerConfigField.getBoolean(config);
-        } catch (ReflectiveOperationException | RuntimeException e) {
-            LOGGER.debug("Failed to read NoellesRolesConfig.gunTracerEffect", e);
-            return true;
-        }
-    }
-
-    private static void resolveTracerConfigReflection() {
-        try {
-            Class<?> configClass = Class.forName("org.agmas.noellesroles.config.NoellesRolesConfig");
-            tracerConfigInstanceMethod = configClass.getMethod("instance");
-            tracerConfigField = configClass.getField("gunTracerEffect");
-        } catch (ReflectiveOperationException e) {
-            // 只在首次解析失败时告警一次（tracerConfigResolved 已置位），避免逐帧刷屏。
-            LOGGER.warn("NoellesRolesConfig.gunTracerEffect unavailable; tracer effect defaults to on", e);
-            tracerConfigInstanceMethod = null;
-            tracerConfigField = null;
-        } finally {
-            tracerConfigResolved = true;
         }
     }
 
@@ -503,7 +464,7 @@ public final class PerformerActionExecutor {
                 AABB tileBox = new AABB(bx, pBlockY - 1, bz, bx + 1, pBlockY + 2, bz + 1);
                 List<Player> tilePlayers = level.getEntitiesOfClass(Player.class, tileBox,
                         p -> p != proxy && !p.getUUID().equals(owner.getUUID())
-                                && GameUtils.isPlayerAliveAndSurvival(p));
+                                && PlayerParticipation.isActive(p));
                 for (Player target : tilePlayers) {
                     if (processed.contains(target.getId())
                             || !hasLineOfSight(level, proxy, proxy.getEyePosition(), target.getEyePosition())) {
@@ -673,7 +634,7 @@ public final class PerformerActionExecutor {
             if (player == proxy || player.getUUID().equals(proxy.getMagicianOwnerUuid())) {
                 continue;
             }
-            if (!GameUtils.isPlayerAliveAndSurvival(player)) {
+            if (!PlayerParticipation.isActive(player)) {
                 continue;
             }
             Optional<Vec3> hit = player.getBoundingBox().inflate(inflate).clip(eye, effectiveEnd);

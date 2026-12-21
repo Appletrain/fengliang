@@ -8,7 +8,7 @@ import com.fengliang.PerformerPuppetEntity;
 import io.wifi.starrailexpress.api.InstinctType;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.api.TMMRoles;
-import io.wifi.starrailexpress.client.SREClient;
+import io.wifi.starrailexpress.api.role.RoleClient;
 import io.wifi.starrailexpress.event.client.CommonInstinctEvents;
 import io.wifi.starrailexpress.util.TrueFalseAndCustomResult;
 import net.minecraft.client.player.LocalPlayer;
@@ -101,10 +101,10 @@ public final class PerformerInstinctColor {
     }
 
     private static SRERole viewerRole(LocalPlayer viewer) {
-        if (SREClient.gameComponent == null) {
+        if (RoleClient.game() == null) {
             return null;
         }
-        return SREClient.gameComponent.getRole(viewer);
+        return RoleClient.game().getRole(viewer);
     }
 
     private static int civilianColor() {

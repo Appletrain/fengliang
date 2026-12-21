@@ -1,5 +1,6 @@
 package com.fengliang;
 
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import com.fengliang.network.MushroomHallucinationS2CPayload;
 import io.wifi.starrailexpress.game.GameUtils;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -80,7 +81,7 @@ public class SporeBombEntity extends Entity {
     }
 
     private boolean isValidVictim(Player target, double maxDistSqr) {
-        if (!GameUtils.isPlayerAliveAndSurvival(target)) {
+        if (!PlayerParticipation.isActive(target)) {
             return false;
         }
         if (this.plantedBy != null && this.plantedBy.equals(target.getUUID())) {

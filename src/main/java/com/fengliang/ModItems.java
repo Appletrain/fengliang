@@ -27,7 +27,7 @@ public final class ModItems {
 
     public static final Item ICE_CREAM = Registry.register(
             BuiltInRegistries.ITEM,
-            ResourceLocation.fromNamespaceAndPath("noellesroles", "ice_cream"),
+            ResourceLocation.fromNamespaceAndPath(FengLiangMod.MOD_ID, "ice_cream"),
             new IceCreamItem(new Item.Properties()
                     .stacksTo(4)
                     .food(new FoodProperties.Builder()
@@ -42,13 +42,13 @@ public final class ModItems {
      *  （{@code player.block_interaction_range} 与 {@code player.entity_interaction_range}，
      *  只在主手生效），不需要任何代码逻辑。 */
     private static final ResourceLocation COTTON_LEAD_BLOCK_REACH_ID =
-            ResourceLocation.fromNamespaceAndPath("noellesroles", "cotton_lead_block_reach");
+            ResourceLocation.fromNamespaceAndPath(FengLiangMod.MOD_ID, "cotton_lead_block_reach");
     private static final ResourceLocation COTTON_LEAD_ENTITY_REACH_ID =
-            ResourceLocation.fromNamespaceAndPath("noellesroles", "cotton_lead_entity_reach");
+            ResourceLocation.fromNamespaceAndPath(FengLiangMod.MOD_ID, "cotton_lead_entity_reach");
 
     public static final Item COTTON_LEAD = Registry.register(
             BuiltInRegistries.ITEM,
-            ResourceLocation.fromNamespaceAndPath("noellesroles", "cotton_lead"),
+            ResourceLocation.fromNamespaceAndPath(FengLiangMod.MOD_ID, "cotton_lead"),
             new CottonLeadItem(new Item.Properties()
                     .stacksTo(1)
                     .attributes(ItemAttributeModifiers.builder()

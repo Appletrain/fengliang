@@ -1,7 +1,7 @@
 package com.fengliang;
 
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
-import io.wifi.starrailexpress.game.GameUtils;
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -42,7 +42,7 @@ public record CowardThreatSnapshot(float dangerPulse, float calmPulse, float dan
             if (other == player || other.getUUID().equals(player.getUUID())) {
                 continue;
             }
-            if (!GameUtils.isPlayerAliveAndSurvival(other)) {
+            if (!PlayerParticipation.isActive(other)) {
                 continue;
             }
             double distSqr = player.distanceToSqr(other);

@@ -1,0 +1,10 @@
+{
+  "theme": {
+    "primary_color": "#D0E88C"
+  },
+  "localization": {
+    "name_key": "role.fengliang.coward.name",
+    "intro_key": "role.fengliang.coward.intro",
+    "announcement_key": "announcement.sre.role.fengliang.coward"
+  }
+}

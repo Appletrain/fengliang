@@ -1,21 +1,21 @@
 package com.fengliang;
 
 import com.fengliang.network.RollerSkaterDashResultS2CPayload;
-import com.habitrain.core.api.role.v2.RoleExtensionRegistrar;
-import com.habitrain.core.api.role.v2.RoleKey;
-import com.habitrain.core.api.role.v2.definition.RoleCompatibilityProfile;
-import com.habitrain.core.api.role.v2.definition.RoleDefinition;
-import com.habitrain.core.api.role.v2.definition.RoleEconomyProfile;
-import com.habitrain.core.api.role.v2.definition.RoleFactionProfile;
-import com.habitrain.core.api.role.v2.definition.RolePresentation;
-import com.habitrain.core.api.role.v2.definition.RoleSpawnProfile;
+import com.habitrain.core.api.role.v3.RoleBindings;
+import com.habitrain.core.api.role.v3.RoleKey;
+import com.habitrain.core.api.role.v3.definition.RoleCompatibilityProfile;
+import com.habitrain.core.api.role.v3.definition.RoleDefinition;
+import com.habitrain.core.api.role.v3.definition.RoleEconomyProfile;
+import com.habitrain.core.api.role.v3.definition.RoleFactionProfile;
+import com.habitrain.core.api.role.v3.definition.RolePresentation;
+import com.habitrain.core.api.role.v3.definition.RoleSpawnProfile;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.api.SRERole.MoodType;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.content.command.StaminaCommand;
 import io.wifi.starrailexpress.event.OnGameEnd;
 import io.wifi.starrailexpress.event.OnGameStarted;
-import io.wifi.starrailexpress.game.GameUtils;
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import io.wifi.starrailexpress.util.PlayerStaminaGetter;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -42,7 +42,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 旱冰运动员（{@code noellesroles:roller_skater}，平民阵营）。
+ * 旱冰运动员（{@code fengliang:roller_skater}，平民阵营）。
  */
 public final class RollerSkaterProvider {
 
@@ -91,7 +91,7 @@ public final class RollerSkaterProvider {
         }
     }
 
-    public static void register(RoleExtensionRegistrar registrar) {
+    public static void register(RoleBindings registrar) {
         RoleDefinition definition = RoleDefinition.builder(KEY)
                 .presentation(RolePresentation.builder()
                         .color(0xFF7FD8F0)
@@ -117,7 +117,7 @@ public final class RollerSkaterProvider {
                 .maxSprintTime(MAX_SPRINT_TICKS)
                 .build();
 
-        RoleRuntimeFix.track(registrar.add(definition));
+        registrar.bind(definition);
 
         ServerTickEvents.END_SERVER_TICK.register(RollerSkaterProvider::onServerTick);
         OnGameStarted.EVENT.register(level -> resetState());
@@ -302,12 +302,12 @@ public final class RollerSkaterProvider {
     }
 
     private static boolean hitSomeone(ServerPlayer dasher) {
-        if (!GameUtils.isPlayerAliveAndSurvival(dasher) || hasFeather(dasher)) {
+        if (!PlayerParticipation.isActive(dasher) || hasFeather(dasher)) {
             return false;
         }
         AABB box = dasher.getBoundingBox();
         for (ServerPlayer other : dasher.serverLevel().players()) {
-            if (other == dasher || !GameUtils.isPlayerAliveAndSurvival(other)) {
+            if (other == dasher || !PlayerParticipation.isActive(other)) {
                 continue;
             }
             if (hasFeather(other)) {
@@ -369,7 +369,7 @@ public final class RollerSkaterProvider {
     }
 
     public static boolean isActive(ServerPlayer player) {
-        if (player == null || !GameUtils.isPlayerAliveAndSurvival(player)) {
+        if (player == null || !PlayerParticipation.isActive(player)) {
             return false;
         }
         SREGameWorldComponent game = SREGameWorldComponent.KEY.getNullable(player.level());

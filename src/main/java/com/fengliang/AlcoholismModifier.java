@@ -1,5 +1,7 @@
 package com.fengliang;
 
+import io.wifi.starrailexpress.contract.economy.EconomyEvents.LedgerCategory;
+
 import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
 import io.wifi.starrailexpress.event.OnGameEnd;
 import io.wifi.starrailexpress.event.OnGameStarted;
@@ -30,7 +32,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class AlcoholismModifier {
 
     public static final ResourceLocation ID =
-            ResourceLocation.fromNamespaceAndPath("noellesroles", "alcoholism");
+            ResourceLocation.fromNamespaceAndPath(FengLiangMod.MOD_ID, "alcoholism");
 
     public static final SREModifier ALCOHOLISM = HMLModifiers.registerModifier(new SREModifier(
             ID,
@@ -94,7 +96,7 @@ public final class AlcoholismModifier {
         if (shop != null) {
             int gain = shop.balance - before;
             if (gain > 0) {
-                shop.addToBalance(Math.round(gain * 0.20F));
+                shop.award(Math.round(gain * 0.20F), LedgerCategory.MODIFIER_EFFECT);
             }
         }
 

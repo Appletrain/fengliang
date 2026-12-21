@@ -1,0 +1,11 @@
+{
+  "replace": false,
+  "values": [
+    "#starrailexpress:guns",
+    "#starrailexpress:cooldown_guns",
+    "noellesroles:short_shotgun",
+    "noellesroles:trapper_net_gun",
+    "trainmurdermystery:sniper_rifle",
+    { "id": "noellesroles:vengeance_derringer", "required": false }
+  ]
+}

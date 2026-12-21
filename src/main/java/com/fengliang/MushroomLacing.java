@@ -88,36 +88,6 @@ public final class MushroomLacing {
         return ResourceLocation.fromNamespaceAndPath("noellesroles", path);
     }
 
-    /** 托盘上是否还存在未过期的蘑菇下药；若已过期则顺手清理。 */
-    public static boolean hasActiveMushroomLace(MushroomTrayAccess access, long gameTime) {
-        String kind = access.fengliang$getMushroomKind();
-        if (kind == null) {
-            return false;
-        }
-        long expire = access.fengliang$getMushroomExpire();
-        if (expire > 0L && gameTime > expire) {
-            access.fengliang$setMushroomLace(null, null, 0L);
-            return false;
-        }
-        return true;
-    }
-
-    /** 托盘是否允许混入蘑菇（完整互斥毒药、护盾、弱护盾、镇静试剂与未过期蘑菇）。 */
-    public static boolean canLace(PlateTrayBlockEntity tray, long gameTime) {
-        return TrayRoundState.isTrayCleanForLacing(tray, gameTime);
-    }
-
-    public static void laceTray(Level level, PlateTrayBlockEntity tray, Kind kind, ServerPlayer applier) {
-        if (!(tray instanceof MushroomTrayAccess access)) {
-            return;
-        }
-        long expire = kind == Kind.POISON ? level.getGameTime() + MushroomConstants.POISON_LACE_SHELF_LIFE : 0L;
-        access.fengliang$setMushroomLace(kind.name(), applier.getUUID().toString(), expire);
-        tray.setChanged();
-        level.sendBlockUpdated(tray.getBlockPos(), tray.getBlockState(), tray.getBlockState(), 3);
-    }
-
-    /** 取食时把标记写到刚拿到手的那一份上（对 null applier 安全判空，防止 NPE）。 */
     public static void laceStack(ItemStack stack, String kind, @Nullable String applier, long expire) {
         if (kind == null || kind.isEmpty()) {
             return;

@@ -1,21 +1,21 @@
 package com.fengliang;
 
-import com.habitrain.core.api.role.v2.RoleExtensionRegistrar;
-import com.habitrain.core.api.role.v2.RoleKey;
-import com.habitrain.core.api.role.v2.book.RoleBookPage;
-import com.habitrain.core.api.role.v2.book.RoleBookPatch;
-import com.habitrain.core.api.role.v2.definition.RoleCompatibilityProfile;
-import com.habitrain.core.api.role.v2.definition.RoleDefinition;
-import com.habitrain.core.api.role.v2.definition.RoleEconomyProfile;
-import com.habitrain.core.api.role.v2.definition.RoleFactionProfile;
-import com.habitrain.core.api.role.v2.definition.RolePatch;
-import com.habitrain.core.api.role.v2.definition.RolePresentation;
-import com.habitrain.core.api.role.v2.definition.RoleSpawnProfile;
+import com.habitrain.core.api.role.v3.RoleBindings;
+import com.habitrain.core.api.role.v3.RoleKey;
+import com.habitrain.core.api.role.v3.book.RoleBookPage;
+import com.habitrain.core.api.role.v3.book.RoleBookPatch;
+import com.habitrain.core.api.role.v3.definition.RoleCompatibilityProfile;
+import com.habitrain.core.api.role.v3.definition.RoleDefinition;
+import com.habitrain.core.api.role.v3.definition.RoleEconomyProfile;
+import com.habitrain.core.api.role.v3.definition.RoleFactionProfile;
+import com.habitrain.core.api.role.v3.definition.RolePatch;
+import com.habitrain.core.api.role.v3.definition.RolePresentation;
+import com.habitrain.core.api.role.v3.definition.RoleSpawnProfile;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.api.SRERole.MoodType;
 import io.wifi.starrailexpress.cca.SREAbilityPlayerComponent;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
-import io.wifi.starrailexpress.game.GameUtils;
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import io.wifi.starrailexpress.game.ShopContent;
 import io.wifi.starrailexpress.util.ShopEntry;
 import net.minecraft.network.chat.Component;
@@ -33,7 +33,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 表演者（英文 ID {@code noellesroles:performer}）。
+ * 表演者（英文 ID {@code fengliang:performer}）。
  */
 public final class PerformerProvider {
 
@@ -51,7 +51,7 @@ public final class PerformerProvider {
     private PerformerProvider() {
     }
 
-    public static void register(RoleExtensionRegistrar registrar) {
+    public static void register(RoleBindings registrar) {
         RoleDefinition definition = RoleDefinition.builder(KEY)
                 .presentation(RolePresentation.builder()
                         .color(PerformerConstants.ROLE_COLOR)
@@ -79,7 +79,7 @@ public final class PerformerProvider {
                 .maxSprintTime(Integer.MAX_VALUE)
                 .build();
 
-        performerRole = RoleRuntimeFix.track(registrar.add(definition));
+        performerRole = registrar.bind(definition);
         performerRole.setCanSeeTime(true);
 
         // 通过 RoleBookPatch.append 在保留标准简介/详情/商店页签的同时追加「故事」与「联动」页签。
@@ -154,7 +154,7 @@ public final class PerformerProvider {
     public static void handleAbility(ServerPlayer player) {
         SREGameWorldComponent game = SREGameWorldComponent.KEY.getNullable(player.level());
         if (game == null || !game.isRunning() || !isActive(player)
-                || !GameUtils.isPlayerAliveAndSurvival(player)
+                || !PlayerParticipation.isActive(player)
                 || isAbilityBlocked(player)) {
             return;
         }
@@ -257,7 +257,7 @@ public final class PerformerProvider {
     private static boolean canSwitchTarget(ServerPlayer player) {
         SREGameWorldComponent game = SREGameWorldComponent.KEY.getNullable(player.level());
         if (game == null || !game.isRunning() || !isActive(player)
-                || !GameUtils.isPlayerAliveAndSurvival(player)) {
+                || !PlayerParticipation.isActive(player)) {
             return false;
         }
         long now = player.serverLevel().getGameTime();

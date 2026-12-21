@@ -6,7 +6,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import org.agmas.noellesroles.client.NoellesrolesClient;
-import com.fengliang.CoreCompat;
+import com.habitrain.core.api.client.input.ClientInputLockApi;
 
 /**
  * 旱冰运动员右下角技能状态块（对齐 SRE 5.0.0 的右下角 HUD 抬升量）。
@@ -18,7 +18,7 @@ public final class RollerSkaterHud {
     private static final int COLOR_BLUE = 0xFF5EB7D8;
 
     private static final int RIGHT_MARGIN = 6;
-    public static final int BOTTOM_MARGIN = 20 + CoreCompat.bottomRightHudLift();
+    public static final int BOTTOM_MARGIN = 20 + ClientInputLockApi.BOTTOM_RIGHT_HUD_LIFT_PX;
     private static final int LINE_HEIGHT = 13;
 
     private RollerSkaterHud() {

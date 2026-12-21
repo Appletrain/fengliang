@@ -1,0 +1,10 @@
+{
+  "theme": {
+    "primary_color": "#B03A2E"
+  },
+  "localization": {
+    "name_key": "role.fengliang.corpse_cleaner.name",
+    "intro_key": "role.fengliang.corpse_cleaner.intro",
+    "announcement_key": "announcement.sre.role.fengliang.corpse_cleaner"
+  }
+}

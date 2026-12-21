@@ -4,7 +4,7 @@ import com.fengliang.RollerSkaterProvider;
 import com.fengliang.network.RollerSkaterDashPayload;
 import com.fengliang.network.RollerSkaterDashResultS2CPayload;
 import io.wifi.starrailexpress.api.SRERole;
-import io.wifi.starrailexpress.client.SREClient;
+import io.wifi.starrailexpress.api.role.RoleClient;
 import io.wifi.starrailexpress.util.PlayerStaminaGetter;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.player.LocalPlayer;
@@ -23,13 +23,13 @@ public final class RollerSkaterClient {
 
     /** 仅在对局运行中且本地玩家存活（非旁观、非创造）且角色为旱冰运动员时激活冰面与技能。 */
     public static boolean isLocalActive(LocalPlayer player) {
-        if (player == null || SREClient.gameComponent == null || !SREClient.gameComponent.isRunning()) {
+        if (player == null || RoleClient.game() == null || !RoleClient.game().isRunning()) {
             return false;
         }
         if (player.isSpectator() || player.isCreative()) {
             return false;
         }
-        SRERole role = SREClient.gameComponent.getRole(player);
+        SRERole role = RoleClient.game().getRole(player);
         return role != null && RollerSkaterProvider.ID.equals(role.identifier());
     }
 

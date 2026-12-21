@@ -1,0 +1,27 @@
+{
+  "faction": "starrailexpress:civilian",
+  "spawn": {
+    "max_count": 1
+  },
+  "legacy_aliases": [
+    "noellesroles:coward"
+  ],
+  "components": {
+    "starrailexpress:shop_catalog": {
+      "entries": [
+        {
+          "item": "fengliang:sedative",
+          "cost": 150
+        }
+      ]
+    },
+    "starrailexpress:cooldown_rule": {
+      "modifiers": [
+        {
+          "item_tag": "fengliang:all_guns",
+          "multiplier": 0.5
+        }
+      ]
+    }
+  }
+}

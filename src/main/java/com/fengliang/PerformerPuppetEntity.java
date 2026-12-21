@@ -36,18 +36,27 @@ import java.util.Map;
  * <p>坐姿、碰撞箱尺寸、手部使用状态与挥动脉冲全部通过 {@link SynchedEntityData} 同步，
  * 天然支持多皮套共存且无公共类对客户端类的跨端耦合。
  */
-public class PerformerPuppetEntity extends PuppeteerBodyEntity {
+public class PerformerPuppetEntity extends PuppeteerBodyEntity implements
+        io.wifi.starrailexpress.contract.combat.WeaponCombatEvents.KnifeTarget,
+        io.wifi.starrailexpress.contract.combat.WeaponCombatEvents.GunTarget {
+    @Override public boolean useDefaultPuppetRenderer() { return false; }
+    @Override public boolean showPuppetTypeLabel() { return false; }
+    @Override public void stab(net.minecraft.server.level.ServerPlayer attacker) {
+        PerformerCombat.stab(attacker, this);
+    }
+
 
     /** 与 {@code LivingEntity#getCurrentSwingDuration()} 的默认值一致：原版挥手 6 tick。 */
     private static final int REPLAY_SWING_TICKS = 6;
     /** 护甲槽顺序（头 → 脚）。 */
-    private static final EquipmentSlot[] ARMOR_SLOTS = {
+    static final EquipmentSlot[] ARMOR_SLOTS = {
             EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET
     };
-    static final EquipmentSlot[] VISIBLE_SLOTS = {
-            EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND,
-            EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET
-    };
+    // Hand equipment follows the same spawn and tracking lifecycle as replay use/swing state.
+    private static final EntityDataAccessor<ItemStack> DATA_MAIN_HAND =
+            SynchedEntityData.defineId(PerformerPuppetEntity.class, EntityDataSerializers.ITEM_STACK);
+    private static final EntityDataAccessor<ItemStack> DATA_OFF_HAND =
+            SynchedEntityData.defineId(PerformerPuppetEntity.class, EntityDataSerializers.ITEM_STACK);
 
     private static final EntityDataAccessor<Boolean> DATA_SITTING =
             SynchedEntityData.defineId(PerformerPuppetEntity.class, EntityDataSerializers.BOOLEAN);
@@ -107,6 +116,8 @@ public class PerformerPuppetEntity extends PuppeteerBodyEntity {
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         super.defineSynchedData(builder);
+        builder.define(DATA_MAIN_HAND, ItemStack.EMPTY);
+        builder.define(DATA_OFF_HAND, ItemStack.EMPTY);
         builder.define(DATA_SITTING, false);
         builder.define(DATA_REPLAY_WIDTH, -1.0F);
         builder.define(DATA_REPLAY_HEIGHT, -1.0F);
@@ -229,13 +240,20 @@ public class PerformerPuppetEntity extends PuppeteerBodyEntity {
 
     @Override
     public @NotNull ItemStack getItemBySlot(@NotNull EquipmentSlot slot) {
+        if (slot == EquipmentSlot.MAINHAND) return this.entityData.get(DATA_MAIN_HAND);
+        if (slot == EquipmentSlot.OFFHAND) return this.entityData.get(DATA_OFF_HAND);
         ItemStack stack = this.fengliang$slots().get(slot);
         return stack == null ? ItemStack.EMPTY : stack;
     }
 
     @Override
     public void setItemSlot(@NotNull EquipmentSlot slot, @NotNull ItemStack stack) {
-        this.fengliang$slots().put(slot, stack.isEmpty() ? ItemStack.EMPTY : stack.copy());
+        if (ItemStack.matches(getItemBySlot(slot), stack)) return;
+        if (slot == EquipmentSlot.MAINHAND || slot == EquipmentSlot.OFFHAND) {
+            this.entityData.set(slot == EquipmentSlot.MAINHAND ? DATA_MAIN_HAND : DATA_OFF_HAND, stack.copy());
+        } else {
+            this.fengliang$slots().put(slot, stack.copy());
+        }
     }
 
     @Override
@@ -253,10 +271,10 @@ public class PerformerPuppetEntity extends PuppeteerBodyEntity {
                 this.getItemBySlot(EquipmentSlot.OFFHAND));
     }
 
-    /** 构造全量 6 槽装备同步包（供新追踪玩家首帧同步使用）。 */
-    public @NotNull ClientboundSetEquipmentPacket createFullEquipmentPacket() {
-        List<Pair<EquipmentSlot, ItemStack>> pairs = new ArrayList<>(VISIBLE_SLOTS.length);
-        for (EquipmentSlot slot : VISIBLE_SLOTS) {
+    /** 构造护甲同步包（供新追踪玩家首帧同步使用）。 */
+    public @NotNull ClientboundSetEquipmentPacket createArmorPacket() {
+        List<Pair<EquipmentSlot, ItemStack>> pairs = new ArrayList<>(ARMOR_SLOTS.length);
+        for (EquipmentSlot slot : ARMOR_SLOTS) {
             pairs.add(Pair.of(slot, this.getItemBySlot(slot).copy()));
         }
         return new ClientboundSetEquipmentPacket(this.getId(), pairs);

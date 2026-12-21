@@ -4,12 +4,12 @@ import com.fengliang.NunProvider;
 import io.wifi.starrailexpress.api.RolePassive;
 import io.wifi.starrailexpress.api.RoleSkill;
 import io.wifi.starrailexpress.api.SRERole;
-import io.wifi.starrailexpress.client.SREClient;
+import io.wifi.starrailexpress.api.role.RoleClient;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
-import com.fengliang.CoreCompat;
+import com.habitrain.core.api.client.input.ClientInputLockApi;
 
 /**
  * 修女右下角「正在为 XXX 祷告」（对齐 SRE 5.0.0 的右下角 HUD 抬升量，避免与技能面板重叠）。
@@ -19,7 +19,7 @@ public final class NunHud {
     private static final int COLOR_TEXT = 0xFFFFF4DC;
     /** 与上游 UnifiedSkillHud 右侧文字边缘对齐（外边距 6px + 内边距 5px）。 */
     private static final int RIGHT_MARGIN = 11;
-    public static final int BASE_BOTTOM_MARGIN = 20 + CoreCompat.bottomRightHudLift();
+    public static final int BASE_BOTTOM_MARGIN = 20 + ClientInputLockApi.BOTTOM_RIGHT_HUD_LIFT_PX;
     private static final int SKILL_ROW_HEIGHT = 13;
     private static final int SKILL_PANEL_PAD = 5;
     private static final int SKILL_PANEL_GAP = 4;
@@ -49,13 +49,13 @@ public final class NunHud {
         if (mc.player == null || mc.options.hideGui || mc.screen != null) {
             return;
         }
-        if (SREClient.gameComponent == null || !SREClient.gameComponent.isRunning()) {
+        if (RoleClient.game() == null || !RoleClient.game().isRunning()) {
             if (NunClientState.hasTarget()) {
                 NunClientState.reset();
             }
             return;
         }
-        SRERole role = SREClient.gameComponent.getRole(mc.player);
+        SRERole role = RoleClient.game().getRole(mc.player);
         if (role == null || !NunProvider.NUN_ID.equals(role.identifier())) {
             if (NunClientState.hasTarget()) {
                 NunClientState.reset();

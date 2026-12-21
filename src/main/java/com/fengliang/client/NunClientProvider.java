@@ -1,15 +1,14 @@
 package com.fengliang.client;
 
-import com.habitrain.core.api.role.v2.client.RoleClientExtensionEntrypoint;
-import com.habitrain.core.api.role.v2.client.RoleClientExtensionRegistrar;
+import com.habitrain.core.api.role.v3.RoleClientBehaviorBootstrap;
+import com.habitrain.core.api.role.v3.client.RoleClientBindings;
 
-/**
- * 角色客户端入口；静默猎手的下毒视野由独立的客户端 mixin 处理。
- */
-public final class NunClientProvider implements RoleClientExtensionEntrypoint {
+/** Installs the role HUDs, key handlers and replay policy only on physical clients. */
+public final class NunClientProvider implements RoleClientBehaviorBootstrap {
 
     @Override
-    public void register(RoleClientExtensionRegistrar registrar) {
-        // 无客户端声明。
+    public void register(RoleClientBindings registrar) {
+        io.wifi.starrailexpress.api.role.RoleVoiceService.enableSpatialReplay();
+        FengLiangClient.registerRoleHooks();
     }
 }

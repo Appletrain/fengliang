@@ -1,0 +1,35 @@
+{
+  "faction": "starrailexpress:killer",
+  "spawn": {
+    "max_count": 1
+  },
+  "legacy_aliases": [
+    "noellesroles:mushroom_grower"
+  ],
+  "components": {
+    "starrailexpress:shop_catalog": {
+      "entries": [
+        {
+          "item": "fengliang:mushroom_spore",
+          "cost": 100
+        },
+        {
+          "item": "fengliang:blue_bolete",
+          "cost": 25
+        },
+        {
+          "item": "fengliang:spore_bomb",
+          "cost": 50
+        },
+        {
+          "item": "fengliang:unknown_mushroom",
+          "cost": 50
+        },
+        {
+          "item": "fengliang:poison_mushroom",
+          "cost": 250
+        }
+      ]
+    }
+  }
+}

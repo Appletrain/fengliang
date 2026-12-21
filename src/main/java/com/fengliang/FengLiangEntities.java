@@ -25,9 +25,9 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
  */
 public final class FengLiangEntities {
 
-    /** 实体 id。命名空间沿用模组 id {@code noellesroles}。 */
+    /** 表演者假人实体的注册 ID。 */
     public static final ResourceLocation PERFORMER_PUPPET_ID =
-            ResourceLocation.fromNamespaceAndPath("noellesroles", "performer_puppet");
+            ResourceLocation.fromNamespaceAndPath(FengLiangMod.MOD_ID, "performer_puppet");
 
     /**
      * 回放皮套实体。
@@ -49,7 +49,7 @@ public final class FengLiangEntities {
                     .build("performer_puppet"));
 
     public static final ResourceLocation GROWING_MUSHROOM_ID =
-            ResourceLocation.fromNamespaceAndPath("noellesroles", "growing_mushroom");
+            ResourceLocation.fromNamespaceAndPath(FengLiangMod.MOD_ID, "growing_mushroom");
 
     /**
      * 养菇人种下的成长中的蘑菇。
@@ -69,7 +69,7 @@ public final class FengLiangEntities {
                     .build("growing_mushroom"));
 
     public static final ResourceLocation SPORE_BOMB_ID =
-            ResourceLocation.fromNamespaceAndPath("noellesroles", "spore_bomb");
+            ResourceLocation.fromNamespaceAndPath(FengLiangMod.MOD_ID, "spore_bomb");
 
     /** 孢子菇：可布置的一次性爆弹（不落盘存档，防止未加载区块跨局残留）。 */
     public static final EntityType<SporeBombEntity> SPORE_BOMB = Registry.register(
