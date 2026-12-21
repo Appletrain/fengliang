@@ -202,6 +202,12 @@ jar {
     duplicatesStrategy = DuplicatesStrategy.INCLUDE
 }
 
+// ——— 成品固定命名 fengliang.jar ———
+// 不升版本号、不带版本号后缀，每次构建直接覆盖旧的 fengliang.jar。
+tasks.named("remapJar") {
+    archiveFileName.set("fengliang.jar")
+}
+
 test {
     useJUnitPlatform()
     systemProperty "file.encoding", "UTF-8"
@@ -295,10 +301,21 @@ tasks.register("copyReleaseJar", Copy) {
     into(releaseOutputDir)
 }
 
+// 同步成品 JAR 到项目根目录，固定名 fengliang.jar，直接覆盖旧文件
+tasks.register("copyRootJar", Copy) {
+    dependsOn(tasks.named("remapJar"))
+    outputs.upToDateWhen { false }
+    from(tasks.named("remapJar").flatMap { it.archiveFile })
+    into(projectDir)
+    rename { "fengliang.jar" }
+}
+
 tasks.named("assemble").configure {
     dependsOn(tasks.named("copyReleaseJar"))
+    dependsOn(tasks.named("copyRootJar"))
 }
 
 tasks.named("build").configure {
     dependsOn(tasks.named("copyReleaseJar"))
+    dependsOn(tasks.named("copyRootJar"))
 }

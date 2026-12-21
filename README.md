@@ -143,12 +143,12 @@ noellesroles:cotton_carrier
 
 平民阵营
 每次受到伤害，获得速度 I 持续 10 秒；若已有速度则提升一级（速度 I → II → III → IV → V），最高速度 V，每次获得都会刷新 10 秒持续时间。吃下熟鸡肉或西瓜片同样按此规则叠加速度。
-每次受到伤害就在脚下掉 1 份棉花（白色染料），**不看虚拟血量**；刀 / 枪等一击必杀只结算死亡掉落，不额外再掉 1 份。
+每次受到伤害就在脚下掉 1 份棉花，**不看虚拟血量**；刀 / 枪等一击必杀只结算死亡掉落，不额外再掉 1 份。
 死亡时在死亡地点生成 10 份棉花：玩家击杀、毒杀、环境死亡都算，由「死亡事件 + tick 侦测变身旁观者」双保险结算，同一 tick 内去重。
 虚拟血条（`DreamHealthComponent`）仍保留：Dream 的铁斧 / 钻石剑 / 重锤会直接扣虚拟血量、不走原版受伤事件，因此按差值补同等数量的棉花。
 商店可购买「非常美味的炸鸡（熟鸡肉）」与「瓦特灭冷（西瓜片）」，各 88 金币。
-持续蹲下每 5 秒获得 1 个棉花（白色染料）；中途站起或松开潜行会重置计时。
-手持白色染料对其他玩家右键，消耗 1 个，让对方获得 3 金币；**任何存活玩家**都能这么送，不再限制必须是棉花搬运工本人。
+持续蹲下每 5 秒获得 1 个棉花；中途站起或松开潜行会重置计时。
+手持棉花对其他玩家右键，消耗 1 个，让对方获得 3 金币；**任何存活玩家**都能这么送，不再限制必须是棉花搬运工本人。
 
 搬得越多，跑得越快。
 ```
@@ -874,9 +874,9 @@ $env:JAVA_HOME = 'G:\Git\JAVA21'
 
 ### 2026-12-13 棉花搬运工掉落修复 + 养菇人概率/孢子价格调整
 
-- **棉花搬运工·受击掉棉花（`CottonCarrierProvider`）**：不再走虚拟血量判定，`AFTER_DAMAGE` 里只要没被格挡就直接掉 1 个白色染料并叠速度；删掉 `applyCottonHealthDamage`（原版伤害不再扣虚拟血量，避免「打一下掉两朵」）。虚拟血条只留给 Dream 武器：它们直接扣 `DreamHealthComponent`、不触发原版受伤事件，由 tick 差值补等量棉花。
+- **棉花搬运工·受击掉棉花（`CottonCarrierProvider`）**：不再走虚拟血量判定，`AFTER_DAMAGE` 里只要没被格挡就直接掉 1 个棉花并叠速度；删掉 `applyCottonHealthDamage`（原版伤害不再扣虚拟血量，避免「打一下掉两朵」）。虚拟血条只留给 Dream 武器：它们直接扣 `DreamHealthComponent`、不触发原版受伤事件，由 tick 差值补等量棉花。
 - **棉花搬运工·死亡掉 10 朵**：`handleCarrierDeath` 拆出 `dropDeathCotton`，`OnPlayerDeath` / `AFTER_DEATH` 之外再加 tick 兜底——搬运工一旦变成旁观者或死亡就直接结算 10 朵，不依赖上游死亡事件是否触发；去重仍是同一 tick 内只结一次（`LAST_DEATH_TICK`，阈值 2 tick）。
-- **棉花搬运工·白染料右键**：去掉「必须是搬运工本人」的限制，任何存活玩家持白色染料右键其他存活玩家都消耗 1 个、给对方 +3 金币（安全期 / 已使用禁用牌的效果拦截保留）。
+- **棉花搬运工·棉花右键**：去掉「必须是搬运工本人」的限制，任何存活玩家持棉花右键其他存活玩家都消耗 1 个、给对方 +3 金币（安全期 / 已使用禁用牌的效果拦截保留）。
 - **养菇人·两段判定（`MushroomItems.randomMushroom`）**：第一次判定毒蘑菇 15%，蘑菇 3 格内有未腐尸体（`PlayerBodyEntity` 且 `!isCorrupted()`）时 +10 → 25%；没中再抽旧表，毒蘑菇已抽走，见手青 35 / 未知 30 / 孢子菇 30 按 35:30:30 归一（`random.nextInt(95)`）。加成只作用于第一次判定。右键采摘与杀手打碎成熟蘑菇两条路径都走同一逻辑，任何杀手阵营玩家都享受加成。
 - **养菇人·孢子价格（`MushroomGrowerProvider.sporeEntry`）**：首购 100；用上游 `DynamicShopComponent` 打 25% 折扣（`setPercentDiscount(spore, 25)`）→ 之后 75，按玩家各自计数，每局随组件重置。商店界面显示 75 与 −25% 角标。
 - **纯逻辑与测试**：`MushroomConstants.poisonChancePercent` / `secondTableRoll` 抽成纯函数；新增回归用例 `mushroomPoisonChanceAndOldTable`（15/25、旧表边界 34/35/64/65/94、95 越界、100→75 折扣）。
@@ -939,3 +939,15 @@ $env:JAVA_HOME = 'G:\Git\JAVA21'
 - 语言键：中 `message.fengliang.cleaner.funded` =「你收到了来自清洁工的资助」，英 `You received funding from the Cleaner`。
 - 测试：新增 `cleanerFundingCoversKillerTeamAndMagician`（四种标志组合 + 中英语言键）；8 项回归测试全绿。
 - 构建：`JAVA_HOME=G:/Git/JAVA21 ./gradlew build --no-daemon -Pcore_local_version=2.0.25 -Psre_local_version=4.3.0`（临时退还 5.0.0 相关文件，编完已还原）→ 合并远端 `2f39bc5`（Better Dream 音频 / HUD / 角色标签适配）后重出：产物 md5 `15d3fd629167ffd8d35ead55459efe55`（954190 字节），四份一致，旧版各留 `.bak_20261216_2352` / `.bak_20261216_2354`。
+
+### 2026-12-21 棉花统一命名 + 表演者皮套刀击受击反馈
+
+- **棉花统一命名（用户选定：文本 + 物品名）**：
+  - `CottonCarrierProvider` 新增 `COTTON_ITEM_NAME_KEY = "item.fengliang.cotton"` 与 `cottonStack(int)`，受击掉落、虚拟血量差值补发、死亡 10 朵、蹲下获得四处产出的白色染料堆叠统一写入 `DataComponents.ITEM_NAME`（显示名「棉花」/ `Cotton`），底层物品仍是 `Items.WHITE_DYE`；右键送币仍接受任意白色染料。
+  - 中英语言文件补 `item.fengliang.cotton`，并把 `role.fengliang.cotton_carrier.*` / `book.fengliang.cotton_carrier.*` / `info.screen.roleid.cotton_carrier*` 中「白色染料 / white dye」全部改为「棉花 / cotton」；README 同步改词。
+  - 回归测试新增 `cottonCarrierNamingIsConsistent`（中英物品名 + 角色相关键不得再出现白色染料）。
+- **表演者皮套持刀左键反馈（用户选定：原版受击事件包）**：`PerformerActionExecutor.performMelee` 刀分支命中后调用 `ServerLevel.broadcastDamageEvent(target, owner.damageSources().playerAttack(owner))`，由原版客户端 `handleDamageEvent` 触发红色闪红并播放原版玩家受击音效；不调用 `hurt`，伤害/击杀/击退与原有 `PLAYER_ATTACK_STRONG` 音效不变。
+- **验证**：9 项回归测试全绿（tests=9 / failures=0 / errors=0）。
+- **构建**：`JAVA_HOME=G:/Git/JAVA21 ./gradlew build --no-daemon -x copyRootJar -Pcore_local_version=2.0.25 -Psre_local_version=4.3.0`（临时退还 5.0.0 相关文件：`FengLiangClient`、`HudMoodTintMixin`、`CleanerProvider` 两处 `getPurchaseCooldownTicks` 覆盖、`fabric.mod.json` 依赖下界 `~4.3.0`，编完已原样还原）→ 产物 md5 `8ef06922633eb9925436977770718090`（953753 字节）。
+- **同步产物**：`build/libs/fengliang.jar`、`fengliang.jar`、`dist/fengliang-1.1.0.jar`、`G:/Git/列车/哈比列车角色接口v2接入包/新的开始/fengliang.jar` 四份 md5 一致；改前旧版各留 `.bak_20261221_2340`。
+- **未实机验证**：需进游戏确认背包掉落物显示「棉花」、皮套持刀左键命中出现红闪与受击音效。

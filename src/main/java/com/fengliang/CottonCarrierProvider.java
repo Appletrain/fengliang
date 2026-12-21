@@ -83,6 +83,8 @@ public final class CottonCarrierProvider {
     private static final int COTTON_DROP_PER_HURT = 1;
     /** 死亡时在死亡地点生成的棉花数。 */
     private static final int COTTON_DROP_ON_DEATH = 10;
+    /** 棉花物品显示名语言键（底层物品仍是原版白色染料）。 */
+    private static final String COTTON_ITEM_NAME_KEY = "item.fengliang.cotton";
 
     /** 当前对局中拥有棉花搬运工身份的在线玩家 UUID（仅 O(1) 遍历）。 */
     private static final Set<UUID> CARRIERS = ConcurrentHashMap.newKeySet();
@@ -226,8 +228,14 @@ public final class CottonCarrierProvider {
         if (player.getHealth() <= 0.0F) {
             return;
         }
-        Block.popResource(player.level(), player.blockPosition(),
-                new ItemStack(Items.WHITE_DYE, COTTON_DROP_PER_HURT));
+        Block.popResource(player.level(), player.blockPosition(), cottonStack(COTTON_DROP_PER_HURT));
+    }
+
+    /** 生成统一显示名为「棉花」的白色染料堆叠。 */
+    private static ItemStack cottonStack(int count) {
+        ItemStack stack = new ItemStack(Items.WHITE_DYE, count);
+        stack.set(DataComponents.ITEM_NAME, Component.translatable(COTTON_ITEM_NAME_KEY));
+        return stack;
     }
 
     /**
@@ -255,8 +263,7 @@ public final class CottonCarrierProvider {
         if (lost <= 0 || lost > MAX_COTTON_DROP_PER_SYNC || !player.isAlive()) {
             return;
         }
-        Block.popResource(player.level(), player.blockPosition(),
-                new ItemStack(Items.WHITE_DYE, lost));
+        Block.popResource(player.level(), player.blockPosition(), cottonStack(lost));
     }
 
     private static void onDeath(LivingEntity entity, DamageSource source) {
@@ -285,8 +292,7 @@ public final class CottonCarrierProvider {
             return;
         }
         LAST_DEATH_TICK.put(player.getUUID(), now);
-        Block.popResource(player.level(), player.blockPosition(),
-                new ItemStack(Items.WHITE_DYE, COTTON_DROP_ON_DEATH));
+        Block.popResource(player.level(), player.blockPosition(), cottonStack(COTTON_DROP_ON_DEATH));
     }
 
     /** 上游对局死亡 = 切成旁观者（不掉真实血量），环境死亡则可能真的 {@code isAlive()==false}。 */
@@ -333,7 +339,7 @@ public final class CottonCarrierProvider {
                 continue;
             }
             CROUCH_TICKS.remove(id);
-            ItemStack cotton = new ItemStack(Items.WHITE_DYE);
+            ItemStack cotton = cottonStack(1);
             if (!player.getInventory().add(cotton)) {
                 player.drop(cotton, false);
             } else {
@@ -352,7 +358,7 @@ public final class CottonCarrierProvider {
                 || actor == target) {
             return InteractionResult.PASS;
         }
-        // 2026-12-13 用户口径：白染料（棉花）谁拿着都能送，不再限制必须是棉花搬运工本人。
+        // 2026-12-13 用户口径：棉花谁拿着都能送，不再限制必须是棉花搬运工本人。
         if (!GameUtils.isPlayerAliveAndSurvival(actor)
                 || !GameUtils.isPlayerAliveAndSurvival(target)) {
             return InteractionResult.PASS;

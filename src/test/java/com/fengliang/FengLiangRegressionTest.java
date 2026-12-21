@@ -238,6 +238,22 @@ class FengLiangRegressionTest {
         assertFalse(voices.contains("weaving"), "盘丝是原版 weaving，单独作为候选，不进 id 池");
     }
 
+    @Test
+    void cottonCarrierNamingIsConsistent() throws IOException {
+        // 2026-12-21 用户口径：棉花搬运工的白色染料统一命名为「棉花」，显示文本与引用保持一致。
+        JsonObject zh = readJsonResource("/assets/fengliang/lang/zh_cn.json");
+        JsonObject en = readJsonResource("/assets/fengliang/lang/en_us.json");
+        assertEquals("棉花", zh.get("item.fengliang.cotton").getAsString());
+        assertEquals("Cotton", en.get("item.fengliang.cotton").getAsString());
+        for (String key : zh.keySet()) {
+            if (!key.contains("cotton_carrier")) {
+                continue;
+            }
+            assertFalse(zh.get(key).getAsString().contains("白色染料"), "中文仍出现白色染料: " + key);
+            assertFalse(en.get(key).getAsString().toLowerCase().contains("white dye"), "英文仍出现 white dye: " + key);
+        }
+    }
+
     private static JsonObject readJsonResource(String path) throws IOException {
         try (InputStream in = FengLiangRegressionTest.class.getResourceAsStream(path)) {
             assertNotNull(in, "未找到资源文件: " + path);

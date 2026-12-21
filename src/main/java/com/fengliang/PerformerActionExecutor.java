@@ -199,6 +199,11 @@ public final class PerformerActionExecutor {
         float yawRad = proxy.getYRot() * ((float) Math.PI / 180.0F);
         target.knockback(0.4D, Mth.sin(yawRad), -Mth.cos(yawRad));
         target.hasImpulse = true;
+        // 2026-12-21：补原版受击反馈（红色闪红 + 原版受击音效），只广播客户端伤害事件，
+        // 不调用 hurt / 不改变实际伤害、击杀与击退逻辑。
+        if (proxy.level() instanceof ServerLevel serverLevel) {
+            serverLevel.broadcastDamageEvent(target, owner.damageSources().playerAttack(owner));
+        }
         proxy.level().playSound(null, target.getX(), target.getEyeY(), target.getZ(),
                 SoundEvents.PLAYER_ATTACK_STRONG, SoundSource.PLAYERS,
                 1.0F, 0.8F + proxy.getRandom().nextFloat() * 0.4F);
