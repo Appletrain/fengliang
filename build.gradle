@@ -247,12 +247,15 @@ tasks.register("copyReleaseJar", Copy) {
 }
 
 // 同步成品 JAR 到项目根目录，固定名 fengliang.jar，直接覆盖旧文件
-tasks.register("copyRootJar", Copy) {
+def rootOutputJar = file("fengliang.jar")
+tasks.register("copyRootJar") {
     dependsOn(tasks.named("remapJar"))
-    outputs.upToDateWhen { false }
-    from(tasks.named("remapJar").flatMap { it.archiveFile })
-    into(projectDir)
-    rename { "fengliang.jar" }
+    inputs.file(tasks.named("remapJar").flatMap { it.archiveFile })
+    outputs.file(rootOutputJar)
+    doLast {
+        def srcJar = tasks.named("remapJar").get().archiveFile.get().asFile.toPath()
+        java.nio.file.Files.copy(srcJar, rootOutputJar.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+    }
 }
 
 tasks.named("assemble").configure {
