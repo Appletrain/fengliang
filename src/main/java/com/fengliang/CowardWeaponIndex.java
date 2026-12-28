@@ -41,6 +41,29 @@ public final class CowardWeaponIndex {
             id("habitrain_core", "drone_fake_knife"),
             id("western_cowboy", "actor_knife"));
 
+    /** 显式补充的近战/投掷爆破类恐惧武器（不参与枪械冷却标签，仅用于恐惧判定）。 */
+    private static final Set<ResourceLocation> EXTRA_WEAPONS = Set.of(
+            // 近战武器
+            id("noellesroles", "baton"),
+            id("noellesroles", "scarlet_perception_sword"),
+            id("trainmurdermystery", "nunchuck"),
+            id("noellesroles", "ninja_shuriken"),
+            // 各式手雷/爆炸物
+            id("trainmurdermystery", "grenade"),
+            id("trainmurdermystery", "sticky_grenade"),
+            id("trainmurdermystery", "timed_grenade"),
+            id("wathe", "grenade"),
+            id("noellesroles", "flash_grenade"),
+            id("noellesroles", "incendiary_grenade"),
+            id("noellesroles", "smoke_grenade"),
+            id("noellesroles", "decoy_grenade"),
+            id("noellesroles", "slime_grenade"),
+            id("noellesroles", "wall_break_grenade"),
+            id("noellesroles", "fake_grenade"),
+            id("noellesroles", "bomb"),
+            id("noellesroles", "chlorine_bomb"),
+            id("noellesroles", "role_mine"));
+
     private static final String[] GUN_KEYWORDS = {
             "gun", "revolver", "rifle", "shotgun", "derringer", "pistol"
     };
@@ -64,7 +87,7 @@ public final class CowardWeaponIndex {
         if (cached != null) {
             return cached;
         }
-        boolean result = isKnife(stack) || isGunLike(stack) || isBatOrBow(stack);
+        boolean result = isKnife(stack) || isExtraWeapon(stack) || isGunLike(stack) || isBatOrBow(stack);
         WEAPON_CACHE.put(item, result);
         return result;
     }
@@ -76,6 +99,12 @@ public final class CowardWeaponIndex {
     public static boolean isKnife(ItemStack stack) {
         ResourceLocation key = keyOf(stack);
         return key != null && KNIVES.contains(key);
+    }
+
+    /** 是否为显式补充的近战/投掷爆破类恐惧武器。 */
+    public static boolean isExtraWeapon(ItemStack stack) {
+        ResourceLocation key = keyOf(stack);
+        return key != null && EXTRA_WEAPONS.contains(key);
     }
 
     public static boolean isGunLike(ItemStack stack) {
